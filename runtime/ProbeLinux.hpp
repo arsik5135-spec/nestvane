@@ -1364,12 +1364,14 @@ private:
         std::optional<std::chrono::steady_clock::time_point> alarmAt;
         std::chrono::microseconds alarmEvery{};
         // POSIX timers (timer_create) that send a signal to the process: what it is, the value it carries,
-        // when it goes off next and how often after that.
+        // when it goes off next and how often after that. A timer made for one thread (SIGEV_THREAD_ID,
+        // which lmkd asks for) carries that task's id; 0 leaves the signal to any thread of the process.
         struct PosixTimer {
             uint32_t signal = 14, clock = 0;
             uint64_t value = 0;
             std::optional<std::chrono::steady_clock::time_point> at;
             std::chrono::nanoseconds every{};
+            int32_t tid = 0;
         };
         std::map<int32_t, PosixTimer> posixTimers;
         int oomScoreAdjustment = 0, minimumOomScoreAdjustment = 0;
