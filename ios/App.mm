@@ -490,6 +490,8 @@ uint64_t HighestAddress() {
 static NSString* const Display120HzKey = @"Display120Hz";
 static NSString* const MaximumResolutionKey = @"MaximumResolution";
 static NSString* const PerformanceModeKey = @"PerformanceMode";
+// The bar at the bottom that types into Android with the iPhone's keyboard.
+static NSString* const IOSKeyboardKey = @"IOSKeyboard";
 // Whether microG and Aurora Store are in Android (tools/add-store-apps.sh, NESTVANE_GOOGLE_SERVICES).
 static NSString* const GoogleServicesKey = @"GoogleServices";
 // Built-in root: whether it is on (from the next start of Android), and each app's answer, kept as
@@ -1204,10 +1206,11 @@ static void AskForRoot(NSString* name) {
     _sections = @[
         @{@"title": @"Android", @"footer": [[@"Maximum resolution uses the screen’s native pixels for sharper graphics. It uses more memory and battery and may lower the frame rate. Performance mode renders at a reduced size for higher frame rates. Both take effect the next time Android starts. "
               stringByAppendingString:fast ? @"120 Hz makes motion smoother and uses more battery. It takes effect the next time Android starts. " : @""]
-              stringByAppendingString:@"Files you put into the Android folder appear in Android within a few seconds. Android is laid out as on a phone, whatever the device."],
+              stringByAppendingString:@"Files you put into the Android folder appear in Android within a few seconds. Android is laid out as on a phone, whatever the device. The iOS keyboard shows a bar to type into Android with."],
           @"rows": [@[row(@"cpu", @"Android version", @"17", nil), row(@"display", @"Display", rate, nil),
                        @{@"symbol": @"viewfinder", @"title": @"Maximum resolution", @"detail": @"", @"url": @"", @"switch": MaximumResolutionKey},
-                       @{@"symbol": @"hare", @"title": @"Performance mode", @"detail": resolution, @"url": @"", @"switch": PerformanceModeKey}]
+                       @{@"symbol": @"hare", @"title": @"Performance mode", @"detail": resolution, @"url": @"", @"switch": PerformanceModeKey},
+                       @{@"symbol": @"keyboard", @"title": @"iOS keyboard", @"detail": @"", @"url": @"", @"switch": IOSKeyboardKey}]
               arrayByAddingObjectsFromArray:[[(fast ? @[@{@"symbol": @"gauge.with.dots.needle.67percent", @"title": @"120 Hz",
                                                          @"detail": @"", @"url": @"", @"switch": Display120HzKey}] : @[])
               arrayByAddingObjectsFromArray:(NO ? @[@{@"symbol": @"rectangle.split.2x1", @"title": @"Tablet layout",
@@ -1358,7 +1361,7 @@ static void AskForRoot(NSString* name) {
 }
 @end
 
-@interface ValidationViewController : UIViewController <UIDocumentPickerDelegate, AndroidLauncher>
+@interface ValidationViewController : UIViewController <UIDocumentPickerDelegate, AndroidLauncher, UITextFieldDelegate>
 - (void)installApkAtURL:(NSURL*)source;
 - (void)chooseApkWhenReady;
 - (void)composeText;
@@ -1374,6 +1377,8 @@ static void AskForRoot(NSString* name) {
 @property(nonatomic, strong) UIStackView* startup;
 @property(nonatomic, strong) EmblemView* emblem;
 @property(nonatomic, strong) UILabel* apkStatus;
+@property(nonatomic, strong) UIView* iosKeyboardBar;
+@property(nonatomic, strong) UITextField* iosKeyboardField;
 @end
 
 @implementation ValidationViewController {
@@ -1390,7 +1395,7 @@ static void AskForRoot(NSString* name) {
     NSURL* _backupFile;        // a backup written, for the person to choose where it goes
     BOOL _backupBusy;          // a backup or a restore is under way
     BOOL _startAfterBackup;    // Android was running when the backup began
-    enum { PickApk, PickBackupPlace, PickBackup } _picking;
+    enum { PickApk, PickBackupPlace, PickBackup, PickImportFile } _picking;
 }
 
 - (BOOL)prefersStatusBarHidden {
@@ -1572,6 +1577,26 @@ static void AskForRoot(NSString* name) {
     self.apkStatus.hidden = YES;
     [self.view addSubview:self.apkStatus];
 
+    // The bar that types into Android with the iPhone's keyboard (the switch in the settings): what
+    // is typed goes there when return is pressed, as Android's own `input` command runs it.
+    self.iosKeyboardBar = [UIView new];
+    self.iosKeyboardBar.backgroundColor = [UIColor colorWithWhite:0.10 alpha:0.95];
+    self.iosKeyboardBar.translatesAutoresizingMaskIntoConstraints = NO;
+    self.iosKeyboardBar.hidden = YES;
+    UITextField* typing = [UITextField new];
+    typing.placeholder = @"Type for Android; ⏎ sends it";
+    typing.textColor = UIColor.whiteColor;
+    typing.backgroundColor = [UIColor colorWithWhite:0.22 alpha:1];
+    typing.autocorrectionType = UITextAutocorrectionTypeNo;
+    typing.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    typing.returnKeyType = UIReturnKeySend;
+    typing.enablesReturnKeyAutomatically = YES;
+    typing.delegate = self;
+    typing.layer.cornerRadius = 10;
+    self.iosKeyboardField = typing;
+    [self.iosKeyboardBar addSubview:typing];
+    [self.view addSubview:self.iosKeyboardBar];
+
     UILayoutGuide* safe = self.view.safeAreaLayoutGuide;
     NSLayoutConstraint* detailsHeight = [self.details.heightAnchor constraintEqualToConstant:260];
     detailsHeight.priority = UILayoutPriorityDefaultHigh;
@@ -1591,7 +1616,18 @@ static void AskForRoot(NSString* name) {
         [self.apkStatus.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
         [self.apkStatus.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],
         [self.apkStatus.heightAnchor constraintGreaterThanOrEqualToConstant:30],
+        [self.iosKeyboardBar.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
+        [self.iosKeyboardBar.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
+        [self.iosKeyboardBar.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor],
+        [self.iosKeyboardBar.heightAnchor constraintEqualToConstant:46],
+        [self.iosKeyboardField.leadingAnchor constraintEqualToAnchor:self.iosKeyboardBar.leadingAnchor constant:12],
+        [self.iosKeyboardField.trailingAnchor constraintEqualToAnchor:self.iosKeyboardBar.trailingAnchor constant:-12],
+        [self.iosKeyboardField.centerYAnchor constraintEqualToAnchor:self.iosKeyboardBar.centerYAnchor],
+        [self.iosKeyboardField.heightAnchor constraintEqualToConstant:34],
     ]];
+    // The switch for the bar is in the settings: show or hide it when the person moves it there.
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(updateIOSKeyboardBar)
+        name:NSUserDefaultsDidChangeNotification object:nil];
 }
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -2001,6 +2037,9 @@ static NSArray<NSURL*>* StallReports() {
     }];
     [install setEnabled:_apkInbox && self.importApk.enabled];
     [sheet addAction:install];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Import File…" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        [self importFile];
+    }]];
     UIAlertAction* text = [UIAlertAction actionWithTitle:@"Send Text Message…" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
         [self composeText];
     }];
@@ -2024,6 +2063,74 @@ static NSArray<NSURL*>* StallReports() {
     sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
     sheet.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     [self presentViewController:sheet animated:YES completion:nil];
+}
+
+// The bar shows when Android runs and the switch in the settings is on; the iPhone keyboard comes
+// with the field's focus. What is typed goes to Android as its own `input` command runs it, so the
+// text lands in whatever field there has the focus; return also presses Enter there.
+- (void)updateIOSKeyboardBar {
+    const BOOL wanted = _apkInbox && !self.display.hidden &&
+        [NSUserDefaults.standardUserDefaults boolForKey:IOSKeyboardKey];
+    if (self.iosKeyboardBar.hidden == wanted) {
+        self.iosKeyboardBar.hidden = !wanted;
+        if (wanted) [self.iosKeyboardField becomeFirstResponder];
+        else if ([self.iosKeyboardField isFirstResponder]) [self.iosKeyboardField resignFirstResponder];
+    }
+}
+
+- (BOOL)textFieldShouldReturn:(UITextField*)field {
+    [self sendIOSKeyboardText];
+    return YES;
+}
+
+- (void)sendIOSKeyboardText {
+    const auto inbox = _apkInbox;
+    if (!inbox) return;
+    if (NSString* text = self.iosKeyboardField.text) {
+        const std::string typed = [[NSString stringWithFormat:@"input text '%@'",
+            [text stringByReplacingOccurrencesOfString:@"'" withString:@"'\\''"]] UTF8String];
+        if (inbox->submitLine("shell", typed)) self.iosKeyboardField.text = @"";
+    }
+    inbox->submitLine("shell", "input keyevent 66");
+}
+
+// Import File, beside Install APK: any file the person picks goes into the shared storage's
+// Download folder, which Android's apps see as /storage/emulated/0/Download.
+- (void)importFile {
+    _picking = PickImportFile;
+    UIDocumentPickerViewController* picker = [[UIDocumentPickerViewController alloc]
+        initForOpeningContentTypes:@[UTTypeItem] asCopy:YES];
+    picker.delegate = self;
+    [self presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)importFileAtURL:(NSURL*)source {
+    __weak ValidationViewController* weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        const BOOL access = [source startAccessingSecurityScopedResource];
+        NSURL* download = [[[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject
+            URLByAppendingPathComponent:@"Android"] URLByAppendingPathComponent:@"Download"];
+        [NSFileManager.defaultManager createDirectoryAtURL:download withIntermediateDirectories:YES attributes:nil error:nil];
+        NSString* name = source.lastPathComponent ?: @"imported file";
+        NSString* base = [name stringByDeletingPathExtension] ?: name;
+        NSString* extension = [name pathExtension];
+        NSURL* destination = [download URLByAppendingPathComponent:name];
+        for (int copy = 1; [NSFileManager.defaultManager fileExistsAtPath:destination.path]; ++copy)
+            destination = extension.length
+                ? [download URLByAppendingPathComponent:[NSString stringWithFormat:@"%@ (%d).%@", base, copy, extension]]
+                : [download URLByAppendingPathComponent:[NSString stringWithFormat:@"%@ (%d)", base, copy]];
+        NSError* error = nil;
+        [NSFileManager.defaultManager copyItemAtURL:source toURL:destination error:&error];
+        if (access) [source stopAccessingSecurityScopedResource];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            ValidationViewController* owner = weakSelf;
+            if (!owner) return;
+            [owner showApkStatus:error
+                ? [NSString stringWithFormat:@"The file could not be imported: %@", error.localizedDescription]
+                : [NSString stringWithFormat:@"%@ is in Android's Download folder.", destination.lastPathComponent]
+                transient:YES];
+        });
+    });
 }
 
 - (void)confirmStop {
@@ -2093,6 +2200,7 @@ static NSArray<NSURL*>* StallReports() {
         case PickBackupPlace: return [self backupPlaced:YES];
         case PickBackup: if (NSURL* source = urls.firstObject) [self restoreFrom:source]; return;
         case PickApk: if (NSURL* source = urls.firstObject) [self installApkAtURL:source]; return;
+        case PickImportFile: if (NSURL* source = urls.firstObject) [self importFileAtURL:source]; return;
     }
 }
 
@@ -2827,6 +2935,7 @@ static bool ApkContent(NSData* data) {
                         [self.view setNeedsLayout];  // viewDidLayoutSubviews says which way up Android is to be
                         self.back.hidden = self.home.hidden = self.recents.hidden = NO;
                         self.back.enabled = self.home.enabled = self.recents.enabled = YES;
+                        [self updateIOSKeyboardBar];
                         writePresentationTime(displayProgress);
                     }
                     NSString* launcherPrefix = launcher
@@ -2880,6 +2989,7 @@ static bool ApkContent(NSData* data) {
             self.status.text = status;
             [self.display setTouchDevice:std::shared_ptr<nestvane::GuestTouch>{}];
             self.display.hidden = YES;
+            [self updateIOSKeyboardBar];
             [self.display show:nil size:CGSizeZero];
             self.startup.hidden = NO;
             self.emblem.active = YES;

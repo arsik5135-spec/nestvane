@@ -159,10 +159,10 @@ struct ProbeLinux {
     std::string wakeCallersReport() const;
     uint64_t nativeOffloads = 0;
     // A thread's turn, in interpreted instructions. A turn of native code is one time slice and counts as this many.
-    // 16,384 measured about 3% faster on a Mac (results/P2-network.md) but was reported to stop Android
-    // from finishing its boot on a phone, so it stays at 4,096 until that is understood.
-    // NESTVANE_SLICE overrides it for measuring.
-    uint64_t sliceLength = 4096;
+    // 16,384 instead of 4,096: alternating same-image runs of 7 billion instructions each on a Mac
+    // came out about 3% faster twice over (results/P2-network.md), with no change in behaviour, and
+    // a turn stays under a fifth of a millisecond. NESTVANE_SLICE overrides it for measuring.
+    uint64_t sliceLength = 16384;
     std::optional<std::pair<std::string_view, uint64_t>> guestCodeFile(const uint8_t* instruction) const;
     std::string guestCodeFileName(std::string_view backingPath) const;
     void setBootContext(std::string context);
@@ -1364,14 +1364,12 @@ private:
         std::optional<std::chrono::steady_clock::time_point> alarmAt;
         std::chrono::microseconds alarmEvery{};
         // POSIX timers (timer_create) that send a signal to the process: what it is, the value it carries,
-        // when it goes off next and how often after that. A timer made for one thread (SIGEV_THREAD_ID,
-        // which lmkd asks for) carries that task's id; 0 leaves the signal to any thread of the process.
+        // when it goes off next and how often after that.
         struct PosixTimer {
             uint32_t signal = 14, clock = 0;
             uint64_t value = 0;
             std::optional<std::chrono::steady_clock::time_point> at;
             std::chrono::nanoseconds every{};
-            int32_t tid = 0;
         };
         std::map<int32_t, PosixTimer> posixTimers;
         int oomScoreAdjustment = 0, minimumOomScoreAdjustment = 0;

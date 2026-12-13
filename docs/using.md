@@ -48,7 +48,11 @@ Apps that use either camera interface work (Camera2, and since 1.14 the older Ca
 
 ## Settings
 
-More → Settings has Nestvane's own settings: its version, where the shared files are, **120 Hz** on a ProMotion screen (smoother, uses more battery; it applies from the next start of Android), **Allow root** and the apps that asked for it, and **Check for updates**. The menu reaches them the same way and opens on a double tap of the screen; Android fills the screen edge to edge.
+Settings has Nestvane's own settings: its version, where the shared files are, **120 Hz** on a ProMotion screen (smoother, uses more battery; it applies from the next start of Android), **Allow root** and the apps that asked for it, and **Check for updates**. The menu reaches them the same way and opens on a double tap of the screen; Android fills the screen edge to edge.
+
+The double-tap menu has **Install APK…**, **Import File…** (any file, which goes into Android's Download folder), **Send Text Message…**, **Settings**, **Back Up Android…**, **Restore Android…**, **Submit a Bug…**, **Export Diagnostics…** and **Stop Android…** (once stopped, **Start Android**).
+
+**More → Settings → Android → iOS keyboard** shows a bar at the bottom of Android's display with the iPhone's keyboard. What is typed there lands in the field of Android that has the focus when return is pressed; return then also presses Enter.
 
 **More → Settings → Android → Maximum resolution** renders Android at the native pixel resolution of the display area, up to the renderer's limit. It makes text and graphics sharper but uses more memory and battery and may lower the frame rate. **Performance mode** renders at about 80% of the size in each direction for higher frame rates; maximum resolution wins when both are on. Stop and start Android to apply either.
 

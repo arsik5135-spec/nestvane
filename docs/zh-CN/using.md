@@ -41,6 +41,10 @@ iOS 设置 → 隐私与安全性 → 相机里 Nestvane 关着时，Android 的
 
 More → Settings 是 Nestvane 自己的设置：版本、共享文件在哪里、**120 Hz**（ProMotion 屏幕上才有，更流畅也更耗电，下次启动 Android 时生效）、**Allow root** 和请求过 root 的应用、**Check for updates**。这些入口也在双击屏幕弹出的菜单里；Android 铺满整个屏幕。
 
+双击菜单里有 **Install APK…**、**Import File…**（任意文件，放进 Android 的 Download 文件夹）、**Send Text Message…**、**Settings**、**Back Up Android…**、**Restore Android…**、**Submit a Bug…**、**Export Diagnostics…** 和 **Stop Android…**（停止后是 **Start Android**）。
+
+**More → Settings → Android → iOS keyboard** 会在 Android 画面底部显示一条用 iPhone 键盘输入的输入栏。在那里打的字在按回车时进入 Android 当前获得焦点的输入框，回车随后还会按下 Enter。
+
 **More → Settings → Android → Maximum resolution** 按显示区域的原生像素分辨率渲染 Android，最高不超过渲染器的上限。文字和画面更清晰，但更耗内存和电量，也可能降低帧率。**Performance mode** 每个方向约缩小到 80% 来换取更高帧率；两者都开时以最大分辨率为准。停止并重新启动 Android 后生效。
 
 应用启动时先显示设置页，底部有 **Start Android**：按下后才开始运行 Android。Android 运行时，返回、主屏和最近应用就是 Android 显示底部的系统导航栏；双击屏幕会弹出菜单（设置、安装 APK 等）。

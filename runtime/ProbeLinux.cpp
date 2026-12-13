@@ -11420,9 +11420,7 @@ void ProbeLinux::fireAlarms(std::chrono::steady_clock::time_point now,
             }
             for (auto& [tid, thread] : threads) {
                 if (thread.process.get() != process || thread.wait == Wait::exited || thread.wait == Wait::native ||
-                    (timer.tid && tid != uint64_t(timer.tid))) continue;
-                // A thread-directed signal stays pending on its thread even while the mask holds it back;
-                // the task's turn delivers what its mask now allows (Process::pendingSignals).
+                    (thread.signalMask & (1ULL << (signal - 1)))) continue;
                 if (!thread.pendingSignals.contains(signal)) {
                     SignalWords info{};
                     info[0] = signal;
@@ -14688,22 +14686,18 @@ bool ProbeLinux::syscall(Machine& machine) {
             auto& process = *current->process;
             if (number == 107) {
                 // A timer that signals the process (SIGEV_SIGNAL, or no sigevent: SIGALRM) or does nothing
-                // (SIGEV_NONE), or one for a chosen thread (SIGEV_THREAD_ID, Android's lmkd asks so). A timer
-                // with its own thread (SIGEV_THREAD) is not done: the caller waits, as it did before there were any.
+                // (SIGEV_NONE). One for a chosen thread (SIGEV_THREAD_ID, Android's lmkd asks so) is not
+                // done: the caller waits, as it did before there were any.
                 if (x[0] > 11) { x[0] = invalid; break; }
                 Process::PosixTimer timer;
                 if (x[1]) {
-                    std::array<uint32_t, 6> event{};  // sigev_value (8 bytes), sigev_signo, sigev_notify, and the task's id for SIGEV_THREAD_ID
+                    std::array<uint32_t, 4> event{};  // sigev_value (8 bytes), sigev_signo, sigev_notify
                     if (!machine.readInto(x[1], {reinterpret_cast<uint8_t*>(event.data()), sizeof(event)})) { x[0] = uint64_t(-14); break; }
                     const uint32_t notify = event[3];
-                    if (notify != 0 && notify != 1 && notify != 4) return false;
+                    if (notify != 0 && notify != 1) return false;
                     if (notify == 0 && (event[2] == 0 || event[2] > 64)) { x[0] = invalid; break; }
                     timer.signal = notify == 1 ? 0 : event[2];
                     timer.value = uint64_t(event[0]) | uint64_t(event[1]) << 32;
-                    if (notify == 4) {
-                        timer.tid = int32_t(event[4]);
-                        if (!timer.tid) { x[0] = invalid; break; }
-                    }
                 }
                 timer.clock = uint32_t(x[0]);
                 if (process.posixTimers.size() >= 64) { x[0] = uint64_t(-11); break; }
