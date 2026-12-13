@@ -45,7 +45,7 @@ More → Settings 是 Nestvane 自己的设置：版本、共享文件在哪里�
 
 应用启动时先显示设置页，底部有 **Start Android**：按下后才开始运行 Android。Android 运行时，返回、主屏和最近应用就是 Android 显示底部的系统导航栏；双击屏幕会弹出菜单（设置、安装 APK 等）。
 
-Android 始终按手机的方式排版，在 iPad 上也是，而且元素是手机的尺寸：宽约 412 dp，大屏幕上能看到更多内容，而不是把手机屏幕放大。这个版本没有平板布局。
+Android 在所有设备上都按手机的比例排版：宽约 412 dp，无论 Nestvane 跑在 iPhone 还是 iPad 上，元素都是手机的尺寸。这个版本没有平板布局。
 
 Android 自己的设置里 Wi-Fi 和蓝牙显示为关着，蓝牙打不开：Nestvane 里没有这些硬件。Android 照样能上网，走的是 iPhone 的 Wi-Fi 或蜂窝。
 

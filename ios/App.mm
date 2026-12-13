@@ -2412,7 +2412,6 @@ static bool ApkContent(NSData* data) {
             static const bool tabletOverride = getenv("NESTVANE_TABLET_LAYOUT") != nullptr;
             static const bool lowRamOverride = getenv("NESTVANE_LOW_RAM") != nullptr;
             const auto shortSide = std::min(standardSize.width, standardSize.height);
-            const bool largeDisplay = shortSide > nestvane::defaultGuestWidth;
             // Android always runs the phone's layout; only an explicit test override shows the tablet's.
             const bool tablet = tabletOverride && std::string_view(getenv("NESTVANE_TABLET_LAYOUT")) == "1";
             if (!tabletOverride) setenv("NESTVANE_TABLET_LAYOUT", "0", 1);
@@ -2422,15 +2421,11 @@ static bool ApkContent(NSData* data) {
                 else unsetenv("NESTVANE_LOW_RAM");
             }
             if (!densityOverride) {
-                // A large display keeps the phone's proportions: 412 dp across, as on a phone, so
-                // everything is phone-sized and more of it fits, instead of a phone screen blown up.
-                const int standardDensity = largeDisplay ? int(std::lround(160.0 * shortSide / (tablet ? 800.0 : 412.0))) : 160;
-                if (maximumResolution || largeDisplay) {
-                    const int density = nestvane::guestDisplayDensity(standardSize, displaySize, standardDensity);
-                    setenv("NESTVANE_DISPLAY_DENSITY", @(density).stringValue.UTF8String, 1);
-                } else {
-                    unsetenv("NESTVANE_DISPLAY_DENSITY");
-                }
+                // The phone's proportions on every device: about 412 dp across, as on a phone, so
+                // everything is drawn phone-sized instead of the image's own default scaling.
+                const int standardDensity = int(std::lround(160.0 * shortSide / (tablet ? 800.0 : 412.0)));
+                const int density = nestvane::guestDisplayDensity(standardSize, displaySize, standardDensity);
+                setenv("NESTVANE_DISPLAY_DENSITY", @(density).stringValue.UTF8String, 1);
             }
             // Android's sound comes out of the phone.
             static dispatch_source_t audioWatch;
