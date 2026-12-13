@@ -1516,22 +1516,10 @@ service nestvane-stores /system/bin/sh /system/etc/nestvane/stores.sh
 on load_persist_props_action
     setprop persist.sys.timezone ${ro.boot.nestvane.timezone}
 
-# Use Android's own navigation bar rather than the iOS app's toolbar. Do this before zygote starts.
+# Use Android's own navigation bar rather than the iOS app's toolbar. Do this before zygote starts:
+# the overlay below (fixtures/overlay-framework) sets the framework's navigation resources.
 on post-fs-data
     setprop qemu.hw.mainkeys 0
-
-# AOSP's three-button overlay is present in emulator images that offer multiple navigation modes.
-# When it isn't installed, leave the image's default navigation mode alone.
-on property:sys.boot_completed=1
-    start nestvane-navigation
-
-service nestvane-navigation /system/bin/cmd overlay enable-exclusive --user 0 --category com.android.internal.systemui.navbar.threebutton
-    user shell
-    group shell
-    seclabel u:r:shell:s0
-    disabled
-    oneshot
-    stdio_to_kmsg
 
 # The display's density, when the host gives one (NESTVANE_DISPLAY_DENSITY): before the compositor
 # starts, which is what reads it.
