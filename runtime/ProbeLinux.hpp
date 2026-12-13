@@ -159,7 +159,10 @@ struct ProbeLinux {
     std::string wakeCallersReport() const;
     uint64_t nativeOffloads = 0;
     // A thread's turn, in interpreted instructions. A turn of native code is one time slice and counts as this many.
-    uint64_t sliceLength = 4096;
+    // 16,384 instead of 4,096: alternating same-image runs of 7 billion instructions each on a Mac
+    // came out about 3% faster twice over (results/P2-network.md), with no change in behaviour, and
+    // a turn stays under a fifth of a millisecond. NESTVANE_SLICE overrides it for measuring.
+    uint64_t sliceLength = 16384;
     std::optional<std::pair<std::string_view, uint64_t>> guestCodeFile(const uint8_t* instruction) const;
     std::string guestCodeFileName(std::string_view backingPath) const;
     void setBootContext(std::string context);
