@@ -2422,7 +2422,9 @@ static bool ApkContent(NSData* data) {
                 else unsetenv("NESTVANE_LOW_RAM");
             }
             if (!densityOverride) {
-                const int standardDensity = largeDisplay ? int(std::lround(160.0 * shortSide / (tablet ? 800.0 : 590.0))) : 160;
+                // A large display keeps the phone's proportions: 412 dp across, as on a phone, so
+                // everything is phone-sized and more of it fits, instead of a phone screen blown up.
+                const int standardDensity = largeDisplay ? int(std::lround(160.0 * shortSide / (tablet ? 800.0 : 412.0))) : 160;
                 if (maximumResolution || largeDisplay) {
                     const int density = nestvane::guestDisplayDensity(standardSize, displaySize, standardDensity);
                     setenv("NESTVANE_DISPLAY_DENSITY", @(density).stringValue.UTF8String, 1);
