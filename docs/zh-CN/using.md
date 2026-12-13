@@ -45,7 +45,7 @@ More → Settings 是 Nestvane 自己的设置：版本、共享文件在哪里�
 
 应用启动时先显示设置页，底部有 **Start Android**：按下后才开始运行 Android。Android 运行时，返回、主屏和最近应用就是 Android 显示底部的系统导航栏；双击屏幕会弹出菜单（设置、安装 APK 等）。
 
-iPad 上还有 **Tablet layout**，从 2.4 起默认开着：Android 按平板的方式排版，带任务栏，Settings 和支持的应用分成两栏。关掉后 Android 按手机的方式排版，画面清晰、铺满屏幕。开关从下次启动 Android 起生效。
+Android 始终按手机的方式排版，在 iPad 上也是：底部是 dock，应用里只有一栏。这个版本没有平板布局。
 
 Android 自己的设置里 Wi-Fi 和蓝牙显示为关着，蓝牙打不开：Nestvane 里没有这些硬件。Android 照样能上网，走的是 iPhone 的 Wi-Fi 或蜂窝。
 

@@ -54,7 +54,7 @@ More → Settings has Nestvane's own settings: its version, where the shared fil
 
 The app starts on its settings screen, with **Start Android** at the bottom: Android starts only when it is pressed. When Android runs, Back, Home and Recent Apps are Android's own navigation bar at the bottom of its display, and a double tap of the screen opens the menu with Settings, Install APK and the rest.
 
-On an iPad there is also **Tablet layout**, on at first since 2.4: Android lays its screens out as on a tablet, with a taskbar, and with two panes in Settings and in apps that have them. Turned off, Android is laid out as on a phone, sharp and filling the screen. The switch takes effect the next time Android starts.
+Android is laid out as on a phone, on an iPad too: a dock at the bottom, and one pane where an app has one. There is no tablet layout in this build.
 
 Android's own Settings show Wi-Fi and Bluetooth as off, and Bluetooth cannot be turned on: there is no such hardware inside Nestvane. Android is online all the same, over the iPhone's Wi-Fi or cellular connection.
 

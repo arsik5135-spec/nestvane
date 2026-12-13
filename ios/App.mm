@@ -1198,22 +1198,19 @@ static void AskForRoot(NSString* name) {
     NSString* resolution = maximumResolution ? @"native pixels" : performance ? @"reduced for speed" : @"default";
     NSString* rate = [NSString stringWithFormat:@"%s frames per second", getenv("NESTVANE_DISPLAY_HZ") ?: "60"];
     const BOOL fast = UIScreen.mainScreen.maximumFramesPerSecond >= 120;
-    // The tablet layout is offered where the display is large enough for it.
-    const BOOL tablet = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad || getenv("NESTVANE_TEST_TABLET");
     const auto row = [](NSString* symbol, NSString* title, NSString* detail, NSString* url) {
         return @{@"symbol": symbol, @"title": title, @"detail": detail ?: @"", @"url": url ?: @""};
     };
     _sections = @[
         @{@"title": @"Android", @"footer": [[@"Maximum resolution uses the screen’s native pixels for sharper graphics. It uses more memory and battery and may lower the frame rate. Performance mode renders at a reduced size for higher frame rates. Both take effect the next time Android starts. "
               stringByAppendingString:fast ? @"120 Hz makes motion smoother and uses more battery. It takes effect the next time Android starts. " : @""]
-              stringByAppendingString:tablet ? @"Tablet layout changes how Android lays out apps and takes effect the next time Android starts. Files you put into the Android folder appear in Android within a few seconds."
-                                             : @"Files you put into the Android folder appear in Android within a few seconds."],
+              stringByAppendingString:@"Files you put into the Android folder appear in Android within a few seconds. Android is laid out as on a phone, whatever the device."],
           @"rows": [@[row(@"cpu", @"Android version", @"17", nil), row(@"display", @"Display", rate, nil),
                        @{@"symbol": @"viewfinder", @"title": @"Maximum resolution", @"detail": @"", @"url": @"", @"switch": MaximumResolutionKey},
                        @{@"symbol": @"hare", @"title": @"Performance mode", @"detail": resolution, @"url": @"", @"switch": PerformanceModeKey}]
               arrayByAddingObjectsFromArray:[[(fast ? @[@{@"symbol": @"gauge.with.dots.needle.67percent", @"title": @"120 Hz",
                                                          @"detail": @"", @"url": @"", @"switch": Display120HzKey}] : @[])
-              arrayByAddingObjectsFromArray:(tablet ? @[@{@"symbol": @"rectangle.split.2x1", @"title": @"Tablet layout",
+              arrayByAddingObjectsFromArray:(NO ? @[@{@"symbol": @"rectangle.split.2x1", @"title": @"Tablet layout",
                                                           @"detail": @"", @"url": @"", @"switch": TabletLayoutKey}] : @[])]
               arrayByAddingObject:row(@"folder", @"Shared files", @"Open in Files", files)]]},
         @{@"title": @"Speed", @"footer": JITFooter(),
@@ -2416,8 +2413,9 @@ static bool ApkContent(NSData* data) {
             static const bool lowRamOverride = getenv("NESTVANE_LOW_RAM") != nullptr;
             const auto shortSide = std::min(standardSize.width, standardSize.height);
             const bool largeDisplay = shortSide > nestvane::defaultGuestWidth;
-            const bool tablet = largeDisplay && [NSUserDefaults.standardUserDefaults boolForKey:TabletLayoutKey];
-            if (!tabletOverride) setenv("NESTVANE_TABLET_LAYOUT", tablet ? "1" : "0", 1);
+            // Android always runs the phone's layout; only an explicit test override shows the tablet's.
+            const bool tablet = tabletOverride && std::string_view(getenv("NESTVANE_TABLET_LAYOUT")) == "1";
+            if (!tabletOverride) setenv("NESTVANE_TABLET_LAYOUT", "0", 1);
             // Two panes need multi-window, which the low-memory Android profile switches off.
             if (!lowRamOverride) {
                 if (tablet && NSProcessInfo.processInfo.physicalMemory >= (7ull << 30)) setenv("NESTVANE_LOW_RAM", "0", 1);
@@ -3091,9 +3089,8 @@ static void StartReadAhead() {
 }
 
 int main(int argc, char* argv[]) {
-    // The tablet layout is the default on an iPad since 2.4 (the search box no longer lies over the
-    // dock, and Settings has two panes); the switch in the settings turns it off.
-    [NSUserDefaults.standardUserDefaults registerDefaults:@{TabletLayoutKey: @(UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad)}];
+    // Android always runs the phone's layout; the tablet's is only for an explicit test override.
+    [NSUserDefaults.standardUserDefaults registerDefaults:@{TabletLayoutKey: @NO}];
     // NESTVANE_ADDRESS_MAP=1: before Android starts, the limits iOS gave this process (memory, address
     // range) and how much address space can still be reserved, in 64 MiB pieces, given back at once.
     if (const char* map = getenv("NESTVANE_ADDRESS_MAP"); map && std::string_view(map) == "1") {
