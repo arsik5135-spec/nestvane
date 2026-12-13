@@ -1463,6 +1463,9 @@ static void AskForRoot(NSString* name) {
     UITapGestureRecognizer* menuTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(showMenu)];
     menuTap.numberOfTapsRequired = 2;
     menuTap.cancelsTouchesInView = NO;  // Android receives the taps as well
+    // Without this the end of a simple tap is held back for the double-tap timeout, and Android
+    // sees every tap as a press and hold.
+    menuTap.delaysTouchesEnded = NO;
     [self.view addGestureRecognizer:menuTap];
                                               
             
