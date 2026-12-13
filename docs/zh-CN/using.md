@@ -39,11 +39,11 @@ iOS 设置 → 隐私与安全性 → 相机里 Nestvane 关着时，Android 的
 
 ## 设置
 
-More → Settings 是 Nestvane 自己的设置：版本、共享文件在哪里、**120 Hz**（ProMotion 屏幕上才有，更流畅也更耗电，下次启动 Android 时生效）、**Allow root** 和请求过 root 的应用、**Check for updates**。
+More → Settings 是 Nestvane 自己的设置：版本、共享文件在哪里、**120 Hz**（ProMotion 屏幕上才有，更流畅也更耗电，下次启动 Android 时生效）、**Allow root** 和请求过 root 的应用、**Check for updates**。这些入口也在双击屏幕弹出的菜单里；Android 铺满整个屏幕。
 
 **More → Settings → Android → Maximum resolution** 按显示区域的原生像素分辨率渲染 Android，最高不超过渲染器的上限。文字和画面更清晰，但更耗内存和电量，也可能降低帧率。**Performance mode** 每个方向约缩小到 80% 来换取更高帧率；两者都开时以最大分辨率为准。停止并重新启动 Android 后生效。
 
-应用启动时先显示设置页，底部有 **Start Android**：按下后才开始运行 Android。Android 运行时，返回、主屏和最近应用就是 Android 显示底部的系统导航栏。
+应用启动时先显示设置页，底部有 **Start Android**：按下后才开始运行 Android。Android 运行时，返回、主屏和最近应用就是 Android 显示底部的系统导航栏；双击屏幕会弹出菜单（设置、安装 APK 等）。
 
 iPad 上还有 **Tablet layout**，从 2.4 起默认开着：Android 按平板的方式排版，带任务栏，Settings 和支持的应用分成两栏。关掉后 Android 按手机的方式排版，画面清晰、铺满屏幕。开关从下次启动 Android 起生效。
 

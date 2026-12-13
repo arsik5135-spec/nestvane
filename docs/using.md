@@ -48,11 +48,11 @@ Apps that use either camera interface work (Camera2, and since 1.14 the older Ca
 
 ## Settings
 
-More → Settings has Nestvane's own settings: its version, where the shared files are, **120 Hz** on a ProMotion screen (smoother, uses more battery; it applies from the next start of Android), **Allow root** and the apps that asked for it, and **Check for updates**.
+More → Settings has Nestvane's own settings: its version, where the shared files are, **120 Hz** on a ProMotion screen (smoother, uses more battery; it applies from the next start of Android), **Allow root** and the apps that asked for it, and **Check for updates**. The menu reaches them the same way and opens on a double tap of the screen; Android fills the screen edge to edge.
 
 **More → Settings → Android → Maximum resolution** renders Android at the native pixel resolution of the display area, up to the renderer's limit. It makes text and graphics sharper but uses more memory and battery and may lower the frame rate. **Performance mode** renders at about 80% of the size in each direction for higher frame rates; maximum resolution wins when both are on. Stop and start Android to apply either.
 
-The app starts on its settings screen, with **Start Android** at the bottom: Android starts only when it is pressed. When Android runs, Back, Home and Recent Apps are Android's own navigation bar at the bottom of its display.
+The app starts on its settings screen, with **Start Android** at the bottom: Android starts only when it is pressed. When Android runs, Back, Home and Recent Apps are Android's own navigation bar at the bottom of its display, and a double tap of the screen opens the menu with Settings, Install APK and the rest.
 
 On an iPad there is also **Tablet layout**, on at first since 2.4: Android lays its screens out as on a tablet, with a taskbar, and with two panes in Settings and in apps that have them. Turned off, Android is laid out as on a phone, sharp and filling the screen. The switch takes effect the next time Android starts.
 

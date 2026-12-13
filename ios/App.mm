@@ -1371,7 +1371,6 @@ static void AskForRoot(NSString* name) {
 @property(nonatomic, strong) GuestDisplayView* display;
 @property(nonatomic, strong) UIButton* run;
 @property(nonatomic, strong) UIButton* importApk;
-@property(nonatomic, strong) UIButton* more;
 @property(nonatomic, strong) UIButton* back;
 @property(nonatomic, strong) UIButton* home;
 @property(nonatomic, strong) UIButton* recents;
@@ -1458,67 +1457,30 @@ static void AskForRoot(NSString* name) {
     self.home.showsMenuAsPrimaryAction = NO;
     self.importApk = ToolbarButton(@"square.and.arrow.down", @"Install APK…", self, @selector(chooseApk));
     self.run = ToolbarButton(@"play.fill", @"Start Android", self, @selector(runOrStop));
-    // Back, Home and Recent Apps are used all the time and sit alone in the bar. What is used now and then, and
-    // what ends the session, is one step away in a menu: stopping Android also asks first. The
-    // install button is no longer in the bar; it still says whether an installation may start.
-    self.more = ToolbarButton(@"ellipsis.circle", @"More", nil, nil);
-    self.more.showsMenuAsPrimaryAction = YES;
-    __weak ValidationViewController* menuOwner = self;
-    self.more.menu = [UIMenu menuWithChildren:@[[UIDeferredMenuElement elementWithUncachedProvider:
-        ^(void (^completion)(NSArray<UIMenuElement*>*)) {
-            ValidationViewController* owner = menuOwner;
-            if (!owner) return completion(@[]);
-            const bool running = owner->_androidStop.stop_possible() && !owner->_androidStop.stop_requested();
-            UIAction* install = [UIAction actionWithTitle:@"Install APK…"
-                                                    image:[UIImage systemImageNamed:@"square.and.arrow.down"]
-                                               identifier:nil handler:^(UIAction*) { [owner chooseApk]; }];
-            if (!owner->_apkInbox || !owner.importApk.enabled) install.attributes = UIMenuElementAttributesDisabled;
-            UIAction* power = running
-                ? [UIAction actionWithTitle:@"Stop Android…" image:[UIImage systemImageNamed:@"power"]
-                                 identifier:nil handler:^(UIAction*) { [owner confirmStop]; }]
-                : [UIAction actionWithTitle:@"Start Android" image:[UIImage systemImageNamed:@"play.fill"]
-                                 identifier:nil handler:^(UIAction*) { if (owner.run.enabled) [owner runOrStop]; }];
-            if (running) power.attributes = UIMenuElementAttributesDestructive;
-            else if (!owner.run.enabled) power.attributes = UIMenuElementAttributesDisabled;
-            UIAction* settings = [UIAction actionWithTitle:@"Settings" image:[UIImage systemImageNamed:@"gearshape"]
-                                                identifier:nil handler:^(UIAction*) {
-                UINavigationController* sheet = [[UINavigationController alloc] initWithRootViewController:[SettingsViewController new]];
-                sheet.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-                [owner presentViewController:sheet animated:YES completion:nil];
-            }];
-            if (NSString* version = AvailableUpdate()) settings.subtitle = [NSString stringWithFormat:@"Version %@ is available", version];
-            // Android has no phone number and no radio: a text message is one the person writes here,
-            // which Android then shows as received.
-            UIAction* text = [UIAction actionWithTitle:@"Send Text Message…" image:[UIImage systemImageNamed:@"message"]
-                                            identifier:nil handler:^(UIAction*) { [owner composeText]; }];
-            if (!running || !owner->_apkInbox) text.attributes = UIMenuElementAttributesDisabled;
-            UIAction* bug = [UIAction actionWithTitle:@"Submit a Bug…" image:[UIImage systemImageNamed:@"ladybug"]
-                                           identifier:nil handler:^(UIAction*) {
-                [UIApplication.sharedApplication openURL:BugReportAddress(running) options:@{} completionHandler:nil];
-            }];
-            UIAction* diagnostics = [UIAction actionWithTitle:@"Export Diagnostics…"
-                                                        image:[UIImage systemImageNamed:@"stethoscope"]
-                                                   identifier:nil handler:^(UIAction*) { [owner exportDiagnostics]; }];
-            UIAction* backup = [UIAction actionWithTitle:@"Back Up Android…" image:[UIImage systemImageNamed:@"externaldrive"]
-                                              identifier:nil handler:^(UIAction*) { [owner confirmBackup]; }];
-            UIAction* restore = [UIAction actionWithTitle:@"Restore Android…" image:[UIImage systemImageNamed:@"clock.arrow.circlepath"]
-                                               identifier:nil handler:^(UIAction*) { [owner confirmRestore]; }];
-            if (owner->_backupBusy || (owner->_androidStop.stop_possible() && !running))
-                backup.attributes = restore.attributes = UIMenuElementAttributesDisabled;
-            UIMenu* backups = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline
-                                           children:@[backup, restore]];
-            completion(@[install, text, settings, backups, bug, diagnostics, power]);
-        }]]];
-    UIStackView* controls = [[UIStackView alloc] initWithArrangedSubviews:
-        @[self.more, self.run]];
-    controls.distribution = UIStackViewDistributionFillEqually;
-    controls.translatesAutoresizingMaskIntoConstraints = NO;
+    // The menu that the bottom bar used to hold opens on a double tap of the screen, so that Android
+    // has the whole of it. The install button is no longer shown; it still says whether an
+    // installation may start.
+    UITapGestureRecognizer* menuTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(showMenu)];
+    menuTap.numberOfTapsRequired = 2;
+    menuTap.cancelsTouchesInView = NO;  // Android receives the taps as well
+    [self.view addGestureRecognizer:menuTap];
+                                              
+            
+                                               
+            
+                
+            
+                                           
+            
+        
+    
+    
 
-    UIView* footer = [UIView new];
-    footer.backgroundColor = [UIColor colorWithWhite:0.10 alpha:1];
-    footer.translatesAutoresizingMaskIntoConstraints = NO;
-    [footer addSubview:controls];
-    [self.view addSubview:footer];
+    
+    
+    
+    
+    
 
     self.status = [UILabel new];
     self.status.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
@@ -1614,18 +1576,11 @@ static void AskForRoot(NSString* name) {
     NSLayoutConstraint* detailsHeight = [self.details.heightAnchor constraintEqualToConstant:260];
     detailsHeight.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
-        [footer.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [footer.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [footer.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-        [controls.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
-        [controls.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
-        [controls.topAnchor constraintEqualToAnchor:footer.topAnchor],
-        [controls.heightAnchor constraintEqualToConstant:44],
-        [controls.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor],
-        [self.display.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
-        [self.display.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
-        [self.display.topAnchor constraintEqualToAnchor:safe.topAnchor],
-        [self.display.bottomAnchor constraintEqualToAnchor:footer.topAnchor],
+        // Android fills the screen: edge to edge, under the status bar and the home indicator.
+        [self.display.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [self.display.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [self.display.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [self.display.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
         [self.startup.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16],
         [self.startup.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
         [self.startup.centerYAnchor constraintEqualToAnchor:self.display.centerYAnchor],
@@ -1634,7 +1589,7 @@ static void AskForRoot(NSString* name) {
         detailsHeight,
         [self.apkStatus.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
         [self.apkStatus.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
-        [self.apkStatus.bottomAnchor constraintEqualToAnchor:footer.topAnchor],
+        [self.apkStatus.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],
         [self.apkStatus.heightAnchor constraintGreaterThanOrEqualToConstant:30],
     ]];
 }
@@ -1812,7 +1767,7 @@ static NSArray<NSURL*>* StallReports() {
     [alert addAction:[UIAlertAction actionWithTitle:@"Not Now" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Share Report…" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
         UIActivityViewController* share = [[UIActivityViewController alloc] initWithActivityItems:@[report] applicationActivities:nil];
-        share.popoverPresentationController.sourceView = self.more;
+        share.popoverPresentationController.sourceView = self.view;
         [self presentViewController:share animated:YES completion:nil];
     }]];
     [self presentViewController:alert animated:YES completion:nil];
@@ -1832,7 +1787,7 @@ static NSArray<NSURL*>* StallReports() {
             self.apkStatus.hidden = YES;
             UIActivityViewController* share = [[UIActivityViewController alloc] initWithActivityItems:@[report]
                                                                                 applicationActivities:nil];
-            share.popoverPresentationController.sourceView = self.more;
+            share.popoverPresentationController.sourceView = self.view;
             [self presentViewController:share animated:YES completion:nil];
         }];
     }]];
@@ -2023,6 +1978,52 @@ static NSArray<NSURL*>* StallReports() {
             });
         });
     }];
+}
+
+// What the bottom bar's menu held, as the actions of a sheet: a double tap of the screen opens it.
+- (void)showMenu {
+    const bool running = _androidStop.stop_possible() && !_androidStop.stop_requested();
+    UIAlertController* sheet = [UIAlertController alertControllerWithTitle:nil message:nil
+                                                    preferredStyle:UIAlertControllerStyleActionSheet];
+    [sheet addAction:[UIAlertAction actionWithTitle:running ? @"Stop Android…" : @"Start Android"
+                                              style:running ? UIAlertActionStyleDestructive : UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction*) {
+        if (running) [self confirmStop];
+        else if (self.run.enabled) [self runOrStop];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Settings" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        UINavigationController* sheet = [[UINavigationController alloc] initWithRootViewController:[SettingsViewController new]];
+        sheet.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        [self presentViewController:sheet animated:YES completion:nil];
+    }]];
+    UIAlertAction* install = [UIAlertAction actionWithTitle:@"Install APK…" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        [self chooseApk];
+    }];
+    [install setEnabled:_apkInbox && self.importApk.enabled];
+    [sheet addAction:install];
+    UIAlertAction* text = [UIAlertAction actionWithTitle:@"Send Text Message…" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        [self composeText];
+    }];
+    [text setEnabled:running && _apkInbox];
+    [sheet addAction:text];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Back Up Android…" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        [self confirmBackup];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Restore Android…" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        [self confirmRestore];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Submit a Bug…" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        [UIApplication.sharedApplication openURL:BugReportAddress(running) options:@{} completionHandler:nil];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Export Diagnostics…" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        [self exportDiagnostics];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    // On an iPad the sheet is a popover, and wants a place in the view to come out of.
+    sheet.popoverPresentationController.sourceView = self.view;
+    sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
+    sheet.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    [self presentViewController:sheet animated:YES completion:nil];
 }
 
 - (void)confirmStop {
