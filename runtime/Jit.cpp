@@ -102,6 +102,7 @@ bool runs(uint8_t* rx, uint8_t* rw, bool toggle) {
 }
 
 std::string prepared;
+Status preparationStatus = Status::off;
 
 // Takes `bytes` of the region; where to write them is *writable. Null when it is full.
 uint8_t* allocate(uint64_t bytes, uint8_t** writable) {
@@ -407,25 +408,29 @@ void markCandidates(Space& space, const std::pair<uint64_t, uint64_t>& range) {
 
 } // namespace
 
-std::string prepare() {
-    if (!prepared.empty()) return prepared;
+static std::string prepareRegion(bool enabled) {
+    if (!enabled) return "JIT: off";
     const char* wanted = std::getenv("NESTVANE_JIT");
-    if (!wanted || std::string_view(wanted) != "1") return prepared = "JIT: off";
     const char* megabytes = std::getenv("NESTVANE_JIT_MEGABYTES");
     const uint64_t size = uint64_t(std::clamp(megabytes ? std::atoi(megabytes) : 64, 16, 512)) << 20;
-    // A debugger that attaches to the app once it runs (StikDebug, given its process) may come a moment
-    // after it started: up to NESTVANE_JIT_WAIT seconds (5) for it, before Android starts.
+    // A normal launch does not wait. Tools that attach after launch may opt into a wait.
     const char* waitText = std::getenv("NESTVANE_JIT_WAIT");
-    const int waitMs = std::clamp(waitText ? std::atoi(waitText) : 5, 0, 60) * 1000;
+    const bool forced = wanted && std::string_view(wanted) == "1";
+    const int waitMs = std::clamp(waitText ? std::atoi(waitText) : (forced ? 5 : 0), 0, 60) * 1000;
     for (int waited = 0; waited < waitMs && !(signingFlags() & csDebugged); waited += 50) usleep(50'000);
-    const uint32_t flags = signingFlags();
-    if (!(flags & csDebugged))
-        return prepared = "JIT: no debugger has attached to the app since it started (StikDebug, or Xcode on iOS 17.0-17.3); interpreting";
+    if (!(signingFlags() & csDebugged)) {
+        preparationStatus = Status::notDebugged;
+        return "JIT: iOS has not granted debugging permission to this launch; interpreting";
+    }
+    preparationStatus = Status::unavailable;
     const int major = systemMajor();
     std::ostringstream line;
     if (major >= 26) {
         // TXM: memory the debugger has written once is executable, through any mapping that may execute.
-        if (!traced()) return prepared = "JIT: iOS 26 or later needs the debugger still attached when the app starts; interpreting";
+        if (!traced()) {
+            preparationStatus = Status::needsDebugger;
+            return "JIT: iOS 26 or later needs a compatible debugger attached at launch; interpreting";
+        }
         // StikDebug 3.2.2 (universal script, iOS 27.2.1, iPhone 17 Pro) made a region at 0x11dae8000 or
         // 0x16f6a8000 executable, but not one at 0x701c794000 or 0x701f298000. So each region is tried
         // while the debugger is still attached; one that does not run is kept aside (so that the next is
@@ -470,7 +475,7 @@ std::string prepare() {
         }
         debuggerRequest(0, 0, 0);
         for (const auto& [at, length] : aside) vm_deallocate(mach_task_self(), at, length);
-        if (!rx) return prepared = "JIT: iOS " + std::to_string(major) + ", the debugger made no region executable (tried " +
+        if (!rx) return "JIT: iOS " + std::to_string(major) + ", the debugger made no region executable (tried " +
                                    tried.str() + "); interpreting";
         region = {Mode::txm, reinterpret_cast<uint8_t*>(rx), reinterpret_cast<uint8_t*>(rw), size, 0};
         line << "JIT: iOS " << major << ", " << (size >> 20) << " MiB at 0x" << std::hex << uint64_t(rx) << std::dec
@@ -481,9 +486,9 @@ std::string prepare() {
         // (lldb's detach). Android must not start before: every fault would stop in the debugger.
         for (int waited = 0; waited < 10'000 && traced(); waited += 50) usleep(50'000);
         if (traced())
-            return prepared = "JIT: a debugger is still attached; detach it before Android starts (every fault would stop in it); interpreting";
+            return "JIT: a debugger is still attached; detach it before Android starts (every fault would stop in it); interpreting";
         void* memory = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-        if (memory == MAP_FAILED) return prepared = "JIT: no memory for the region; interpreting";
+        if (memory == MAP_FAILED) return "JIT: no memory for the region; interpreting";
         region = {Mode::toggle, static_cast<uint8_t*>(memory), static_cast<uint8_t*>(memory), size, 0};
         line << "JIT: iOS " << major << ", " << (size >> 20) << " MiB written and then made executable a piece at a time";
     }
@@ -492,17 +497,29 @@ std::string prepare() {
     uint8_t* code = allocate(hostPage, &writable);
     if (!code || !runs(code, writable, region.mode == Mode::toggle)) {
         region.mode = Mode::none;
-        return prepared = line.str() + ", but code written there does not run; interpreting";
+        return line.str() + ", but code written there does not run; interpreting";
     }
     if (region.mode == Mode::txm) {
         // And at the region's last page.
         uint8_t* last = region.rx + region.size - hostPage;
         if (!runs(last, region.rw + region.size - hostPage, false)) {
             region.mode = Mode::none;
-            return prepared = line.str() + ", but its last page does not run (prepared in part?); interpreting";
+            return line.str() + ", but its last page does not run (prepared in part?); interpreting";
         }
     }
-    return prepared = line.str();
+    return line.str();
+}
+
+void prepare(bool enabled) {
+    if (prepared.empty()) prepared = prepareRegion(enabled);
+}
+
+const std::string& preparationReport() { return prepared; }
+
+Status status() {
+    if (roomless()) return Status::noRoom;
+    if (active()) return Status::running;
+    return preparationStatus;
 }
 
 bool active() { return region.mode != Mode::none; }

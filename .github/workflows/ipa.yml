@@ -1,0 +1,59 @@
+# Builds the unsigned IPA of a release from the repository alone: the Android system, the code
+# translated ahead of time and the renderer come from the latest release IPA of the upstream
+# project (tools/restore-build-from-ipa.sh), and everything the repository holds — the runtime,
+# the app, the overlays — is built from the checkout. The IPA that comes out carries no signature
+# and no provisioning profile: download it from the run's artifacts and sign it as
+# docs/installing.md says. A run takes about half an hour.
+name: Unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Restore the build products of the base release
+        run: |
+          mkdir -p generated/build
+          curl -L --retry 3 -o generated/build/base.ipa https://github.com/atomsprout/nestvane/releases/download/v2.7/Nestvane-2.7.ipa
+          echo "238531446765bdd6846a8cf218b2e46fd933929ca5bc1df0bff3e952f44f0803  generated/build/base.ipa" | shasum -a 256 -c -
+          zsh tools/restore-build-from-ipa.sh generated/build/base.ipa
+
+      # The test fixtures' ahead-of-time blocks are made with ld.lld, which the runner has not;
+      # they are for the interpreter validation only, so the stub leaves them to the interpreter.
+      - name: Stub of the fixtures' ahead-of-time code
+        run: cp tools/no-aot.cpp generated/AOT.cpp
+
+      - name: Generate the Xcode project and build the app
+        run: |
+          xcodegen generate --spec project.yml
+          MAP=$(pwd)
+          xcodebuild -project nestvane.xcodeproj -scheme nestvane-native -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath generated/build/derived \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
+            "OTHER_CFLAGS=\$(inherited) -ffile-prefix-map=$MAP=/" -jobs 4 build
+
+      - name: Embed the renderer and package the unsigned IPA
+        run: |
+          bash tools/embed-ios-graphics.sh generated/build/derived/Build/Products/Release-iphoneos/nestvane-native.app \
+            generated/graphics/gfxstream-ios/libgfxstream_backend.dylib generated/graphics/angle-ios \
+            generated/build/nestvane-graphics.app
+          VERSION=$(grep 'MARKETING_VERSION:' project.yml | tail -1 | sed 's/.*"\(.*\)".*/\1/')
+          zsh tools/package-ipa.sh generated/build/nestvane-graphics.app generated/build/Nestvane-$VERSION.ipa \
+            generated/release/NOTICE-AOSP.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-ipa
+          path: generated/build/Nestvane-*.ipa
+          compression-level: 0
+          if-no-files-found: error

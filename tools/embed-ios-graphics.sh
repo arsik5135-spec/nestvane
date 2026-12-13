@@ -43,10 +43,13 @@ for framework in frameworks:
         raise SystemExit(f"{name} requires iOS {required_version}, but the app supports iOS {app_version}.")
 PYTHON
 
-identity=$(/usr/bin/codesign -dv --verbose=4 "$app" 2>&1 | sed -n 's/^Authority=\(Apple Development: .*\)$/\1/p' | head -1)
+# An app built with CODE_SIGNING_ALLOWED=NO is not signed at all: codesign -dv then fails, and the
+# ad hoc identity below is used.
+identity=$(/usr/bin/codesign -dv --verbose=4 "$app" 2>&1 | sed -n 's/^Authority=\(Apple Development: .*\)$/\1/p' | head -1 || true)
 if [[ -z "$identity" ]]; then
-    printf 'The input must use an Apple Development signature available on this Mac.\n' >&2
-    exit 2
+    # No Apple Development identity on this Mac: sign ad hoc, as an unsigned IPA needs no real one.
+    identity=-
+    printf 'No Apple Development identity found: signing ad hoc.\n' >&2
 fi
 
 tmp=$(mktemp -d "$(dirname "$output")/.nestvane-graphics.XXXXXX")

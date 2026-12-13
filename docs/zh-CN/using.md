@@ -41,6 +41,10 @@ iOS 设置 → 隐私与安全性 → 相机里 Nestvane 关着时，Android 的
 
 More → Settings 是 Nestvane 自己的设置：版本、共享文件在哪里、**120 Hz**（ProMotion 屏幕上才有，更流畅也更耗电，下次启动 Android 时生效）、**Allow root** 和请求过 root 的应用、**Check for updates**。
 
+**More → Settings → Android → Maximum resolution** 按显示区域的原生像素分辨率渲染 Android，最高不超过渲染器的上限。文字和画面更清晰，但更耗内存和电量，也可能降低帧率。**Performance mode** 每个方向约缩小到 80% 来换取更高帧率；两者都开时以最大分辨率为准。停止并重新启动 Android 后生效。
+
+应用启动时先显示设置页，底部有 **Start Android**：按下后才开始运行 Android。Android 运行时，返回、主屏和最近应用就是 Android 显示底部的系统导航栏。
+
 iPad 上还有 **Tablet layout**，从 2.4 起默认开着：Android 按平板的方式排版，带任务栏，Settings 和支持的应用分成两栏。关掉后 Android 按手机的方式排版，画面清晰、铺满屏幕。开关从下次启动 Android 起生效。
 
 Android 自己的设置里 Wi-Fi 和蓝牙显示为关着，蓝牙打不开：Nestvane 里没有这些硬件。Android 照样能上网，走的是 iPhone 的 Wi-Fi 或蜂窝。
@@ -49,10 +53,10 @@ Android 自己的设置里 Wi-Fi 和蓝牙显示为关着，蓝牙打不开：Ne
 
 应用自带的原生代码（游戏、Flutter 和 React Native 应用、浏览器内核）平时比 Android 其他部分慢 70 到 90 倍，因为 iOS 不让应用自己生成代码；但 Nestvane 启动时带着调试器就可以。这时 Nestvane 在设备上翻译这些代码，跑出接近原生的速度。
 
-2.5.1 起不用再开开关：从 StikDebug 打开 Nestvane 就用 JIT；照常打开就和以前一样解释执行，也不再多等。More → Settings → Speed 里有：
+Nestvane 会检测 iOS 授予当前进程的调试权限，不限于由某一个服务启动。照常打开时仍然解释执行，无需等待。More → Settings → Speed 里有：
 
-- **JIT (needs a debugger)**，默认开。从调试器打开、JIT 在用时显示 **Running**，否则显示 **Not opened from a debugger**。关掉后无论怎么打开都不用 JIT。
-- **Open with StikDebug**：打开 StikDebug，它问一次（**Enable and Run Script**），然后带着调试器和通用脚本启动 Nestvane。先把 Nestvane 关掉。
+- **JIT (needs a debugger)**，默认开。确认翻译出的代码可以执行时显示 **Running**，手动关掉才显示 **Off**。其他状态区分缺少调试权限、JIT 初始化失败和地址空间不足。开关在重新启动 Nestvane 后生效。
+- **Open with StikDebug**：打开 StikDebug，它问一次（**Enable and Run Script**），然后带着调试器和通用脚本启动 Nestvane。先把 Nestvane 关掉。也可用其他能保留 iOS 调试权限的服务；iOS 26 起，服务还必须支持启动时同样的 JIT 内存准备方式。
 
 iOS 26 及以后要准备的（在 iOS 27.2.1 的 iPhone 17 Pro、StikDebug 3.2.2 上走通）：
 
@@ -64,7 +68,7 @@ iOS 26 及以后要准备的（在 iOS 27.2.1 的 iPhone 17 Pro、StikDebug 3.2.
 
 - 给翻译后的代码留 64 MB，算在占用的内存里。同时最多 6 个 Android 进程用它，前台的优先。
 - 2.5.2 起也管应用自己目录里或 `/data/local/tmp` 里用 `execve` 启动的程序，比如 Termux 的程序。这一项发布前没有在带 JIT 的设备上跑过；如果从 shell 启动的程序只在用 JIT 时出问题，关掉 JIT，并告诉我们。
-- 每个用它的进程要在地址空间里有自己的一份 Nestvane 代码表，约 10 GB 连续地址。内存不到 7 GB 的设备（比如 iPhone 14）开机后剩不下这么多，所以在上面 JIT 不开。
+- 每个用它的进程要在地址空间里有自己的一份 Nestvane 代码表，约 10 GB 连续地址。内存不到 7 GB 的设备（比如 iPhone 14）在 Android 启动后可能没有足够的连续地址空间，此时相关代码仍由解释器执行。
 - iOS 17.0 到 17.3：从 Xcode 启动 Nestvane（或在它启动时用 lldb 附加），再断开。
 - iOS 26 及以后用 Xcode 调试 Nestvane 本身时，Xcode 不回应 JIT 的请求，会停在那里：在 scheme 里设 `NESTVANE_JIT=0`。
 

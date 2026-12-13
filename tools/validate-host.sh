@@ -3,6 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 tools/build-fixtures.sh
+xcrun clang++ -std=c++20 -Wall -Wextra -Werror -Iios tools/validate-guest-display.cpp -o generated/validate-guest-display
+generated/validate-guest-display
 xcrun clang++ -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Werror -Iruntime \
     runtime/Runtime.cpp runtime/GuestSpace.cpp runtime/Jit.cpp runtime/JitTranslate.cpp runtime/NativeCode.cpp runtime/FastPath.cpp runtime/AArch64.cpp runtime/NativeEntry.S runtime/NoNativeCode.cpp runtime/Validation.cpp generated/AOT.cpp tools/validate.cpp -o generated/validate
 generated/validate generated/guests

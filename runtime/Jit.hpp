@@ -26,12 +26,13 @@ namespace nestvane::jit {
 inline constexpr uint64_t windowLow = 0x1'0000'0000, windowHigh = 0x1'C000'0000;
 inline constexpr uint64_t unitBytes = 8192;  // of guest code: a page of the table holds its entries
 
-// Makes executable memory with the debugger's help, if the user asked for the JIT and a debugger is
-// attached or was. Call once, as the app starts, before Android does: on iOS 26 and later the debugger
-// writes each page of the memory, which stops the whole app meanwhile, and is then asked to detach,
-// since while it is attached every fault stops in it and native code relies on faults.
-// Returns a line for the log: what was done, or why there is no JIT.
-std::string prepare();
+// Makes executable memory when iOS has granted debugging permission and the user allows JIT.
+// Call once before Android starts. On iOS 26 and later a compatible debugger must still be attached
+// to prepare the region and detach before Android (whose native code relies on faults) runs.
+void prepare(bool enabled);
+const std::string& preparationReport();
+enum class Status { off, notDebugged, needsDebugger, unavailable, running, noRoom };
+Status status();
 bool active();
 // Whether processes have asked for the JIT and none could have it: each needs a view of the code table,
 // some 10 GiB of contiguous addresses, and a 6 GB iPhone has no such room once Android has started.

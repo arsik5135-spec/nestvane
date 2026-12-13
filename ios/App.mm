@@ -15,6 +15,7 @@
 #include "GfxstreamPipe.hpp"
 #include "CodePrefetch.hpp"
 #include "GfxstreamSession.hpp"
+#include "GuestDisplaySize.hpp"
 #include "HostSocket.hpp"
 #include "IOSCamera.hpp"
 #include "IOSVideoDecoder.hpp"
@@ -166,40 +167,20 @@ static int RateInHeat(int rate) {
 @end
 
 namespace {
-constexpr uint32_t defaultGuestWidth = 640;
-constexpr uint32_t defaultGuestHeight = 960;
-constexpr size_t displayPixelBudget = size_t(defaultGuestWidth) * defaultGuestHeight;
+using nestvane::DisplaySize;
+using nestvane::displayPixelBudget;
 
-struct DisplaySize {
-    uint32_t width;
-    uint32_t height;
-};
-
-// How many pixels Android's display has. On an iPhone it is a fixed number, shaped like the view. An
-// iPad's view is several times as large: with the same number of pixels everything on it was a
-// phone's screen blown up. There Android gets two pixels for each square point of the view, about
-// what an iPhone's view comes to, so things are the size they are on a phone and Android, finding
-// itself on a wide display, lays its screens out as on a tablet.
-size_t GuestPixelBudget(CGSize viewport) {
-    if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPad) return displayPixelBudget;
-    constexpr size_t most = 2400 * 1000;
-    return std::clamp(size_t(viewport.width * viewport.height * 2.0), displayPixelBudget, most);
-}
-
-DisplaySize GuestDisplaySize(CGSize viewport) {
+DisplaySize GuestDisplaySize(CGSize viewport, CGFloat nativeScale = 0, bool performance = false) {
     // NESTVANE_TEST_DISPLAY_SIZE=<width>x<height> gives Android a display of another device's size, shown
     // scaled into this one's view: an iPad's 1160x1578 on an iPhone, to try the tablet layout without an iPad.
     if (const char* size = getenv("NESTVANE_TEST_DISPLAY_SIZE")) {
         unsigned width = 0, height = 0;
-        if (sscanf(size, "%ux%u", &width, &height) == 2 && width >= 320 && height >= 320 && width <= 4096 && height <= 4096)
+        if (sscanf(size, "%ux%u", &width, &height) == 2 && width >= 320 && height >= 320 &&
+                width <= nestvane::maxGuestDisplaySide && height <= nestvane::maxGuestDisplaySide)
             return {uint32_t(width & ~1u), uint32_t(height & ~1u)};
     }
-    if (viewport.width <= 0 || viewport.height <= 0) return {defaultGuestWidth, defaultGuestHeight};
-    const double aspect = std::clamp(double(viewport.width / viewport.height), 0.25, 4.0);
-    const double budget = double(GuestPixelBudget(viewport));
-    const auto evenPixels = [](double length) { return uint32_t(2 * std::lround(length / 2)); };
-    return {evenPixels(std::sqrt(budget * aspect)),
-            evenPixels(std::sqrt(budget / aspect))};
+    const bool tablet = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+    return nestvane::guestDisplaySize(viewport.width, viewport.height, tablet, nativeScale, performance);
 }
 
 UIButton* ToolbarButton(NSString* symbol, NSString* label, id target, SEL action) {
@@ -507,6 +488,8 @@ uint64_t HighestAddress() {
 // the overlay in fixtures/overlay-framework lifts its default of 60. NESTVANE_DISPLAY_HZ, when the app
 // was launched with it, overrides both; Android reads the rate once, as it starts.
 static NSString* const Display120HzKey = @"Display120Hz";
+static NSString* const MaximumResolutionKey = @"MaximumResolution";
+static NSString* const PerformanceModeKey = @"PerformanceMode";
 // Whether microG and Aurora Store are in Android (tools/add-store-apps.sh, NESTVANE_GOOGLE_SERVICES).
 static NSString* const GoogleServicesKey = @"GoogleServices";
 // Built-in root: whether it is on (from the next start of Android), and each app's answer, kept as
@@ -514,28 +497,34 @@ static NSString* const GoogleServicesKey = @"GoogleServices";
 static NSString* const RootEnabledKey = @"RootEnabled";
 // On an iPad: Android is given a tablet's density, and lays its screens out as on a tablet (on by default since 2.4).
 static NSString* const TabletLayoutKey = @"TabletLayout";
-// The optional JIT (2.0, runtime/Jit.hpp): code that has no translation runs natively when the app was
-// started with a debugger attached (StikDebug; Xcode or lldb on iOS 17.0-17.3). On by default since 2.5.1:
-// it is used whenever that is so, without waiting for one; off, it is never used.
+// Prefer JIT if iOS granted permission at launch. The setting applies to the next launch of Nestvane.
 static NSString* const JITKey = @"JIT";
-// StikDebug opens Nestvane with its debugger and the script that answers the JIT's request (runtime/Jit.cpp).
-static NSString* const StikDebugLink = @"stikjit://enable-jit?bundle-id=com.atomsprout.nestvane&script-name=universal.js";
+// Use the installed app's identifier, including when a sideloading service has changed it.
+static NSString* StikDebugLink() {
+    NSURLComponents* link = [NSURLComponents componentsWithString:@"stikjit://enable-jit"];
+    link.queryItems = @[[NSURLQueryItem queryItemWithName:@"bundle-id" value:NSBundle.mainBundle.bundleIdentifier],
+                        [NSURLQueryItem queryItemWithName:@"script-name" value:@"universal.js"]];
+    return link.string;
+}
 static NSString* const RootGrantPrefix = @"RootGrant:";
 static NSString* const RootProfilePrefix = @"RootProfile:";
-// What the JIT did at this launch, in a few words, for Settings.
 static NSString* JITStatus() {
-    if (nestvane::jit::roomless()) return @"No room on this device";
-    if (nestvane::jit::active()) return @"Running";
-    if (!getenv("NESTVANE_JIT") || std::string_view(getenv("NESTVANE_JIT")) != "1") return @"Off";
-    return @"Not opened from a debugger";
+    using nestvane::jit::Status;
+    switch (nestvane::jit::status()) {
+        case Status::off: return @"Off";
+        case Status::notDebugged: return @"No debugging permission";
+        case Status::needsDebugger: return @"Needs a compatible debugger";
+        case Status::unavailable: return @"Could not start JIT";
+        case Status::running: return @"Running";
+        case Status::noRoom: return @"Not enough address space";
+    }
+    return @"Unknown";
 }
 static NSString* JITFooter() {
-    return @"Apps' own native code (games, Flutter, React Native, browsers' engines) runs 70 to 90 times slower than the rest of "
-           @"Android, because iOS does not let apps make code. Opened with a debugger it may, and that code is translated and runs "
-           @"at nearly full speed. Close Nestvane, then open it with StikDebug (the row above, or StikDebug's own list with the "
-           @"universal script); on iOS 17.0 to 17.3, start it from Xcode and detach. Opened as usual, Nestvane interprets that code "
-           @"as before. With the JIT it uses 64 MB more memory, and each app that uses it needs about 10 GB of address space, which "
-           @"a device with 6 GB of memory does not have left once Android has started: there it stays off. Turned off, it is never used.";
+    return @"JIT runs Android apps’ untranslated native code faster. Nestvane checks whether iOS granted debugging permission, "
+           @"regardless of which service launched it. On iOS 26 and later, a compatible debugger must stay attached during launch "
+           @"to prepare executable memory. Close Nestvane before opening it with a JIT service. Without JIT, Android uses the interpreter. "
+           @"JIT uses more memory and address space. Changes to this switch apply when you relaunch Nestvane.";
 }
 static NSInteger GuestDisplayRate() {
     static const NSInteger launchedWith = std::atoi(getenv("NESTVANE_DISPLAY_HZ") ?: "");
@@ -1173,7 +1162,13 @@ static void AskForRoot(NSString* name) {
 
 // The app's settings: what it is and which version, where Android's shared files are, and where to
 // find the people who make it. Reached from the More menu.
+// The view controller that can start Android: implemented by ValidationViewController.
+@protocol AndroidLauncher <NSObject>
+- (void)startAndroid;
+@end
+
 @interface SettingsViewController : UITableViewController
+@property(nonatomic) BOOL launchScreen;
 - (void)confirmGoogleServices:(UISwitch*)toggle;
 @end
 
@@ -1190,12 +1185,17 @@ static void AskForRoot(NSString* name) {
     self.title = @"Settings";
     // The names of the apps in the root list come from Android: ask it again, for the next time.
     if (auto inbox = RunningInbox.lock()) inbox->submitLabels();
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone
-                                                                                           target:self action:@selector(close)];
+    if (!self.launchScreen) {
+        self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone
+                                                                                               target:self action:@selector(close)];
+    }
     NSURL* storage = [[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject
         URLByAppendingPathComponent:@"Android"];
     NSString* files = [@"shareddocuments://" stringByAppendingString:
         [storage.path stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLPathAllowedCharacterSet]];
+    const BOOL maximumResolution = [NSUserDefaults.standardUserDefaults boolForKey:MaximumResolutionKey];
+    const BOOL performance = [NSUserDefaults.standardUserDefaults boolForKey:PerformanceModeKey] && !maximumResolution;
+    NSString* resolution = maximumResolution ? @"native pixels" : performance ? @"reduced for speed" : @"default";
     NSString* rate = [NSString stringWithFormat:@"%s frames per second", getenv("NESTVANE_DISPLAY_HZ") ?: "60"];
     const BOOL fast = UIScreen.mainScreen.maximumFramesPerSecond >= 120;
     // The tablet layout is offered where the display is large enough for it.
@@ -1204,11 +1204,13 @@ static void AskForRoot(NSString* name) {
         return @{@"symbol": symbol, @"title": title, @"detail": detail ?: @"", @"url": url ?: @""};
     };
     _sections = @[
-        @{@"title": @"Android", @"footer": [(fast
-              ? @"120 Hz makes motion smoother and uses more battery. It takes effect the next time Android starts. Files you put into the Android folder appear in Android within a few seconds."
-              : @"Files you put into the Android folder appear in Android within a few seconds.")
-              stringByAppendingString:tablet ? @" Tablet layout makes Android lay its screens out as on a tablet; turned off, they are laid out as on a phone. It takes effect the next time Android starts." : @""],
-          @"rows": [@[row(@"cpu", @"Android version", @"17", nil), row(@"display", @"Display", rate, nil)]
+        @{@"title": @"Android", @"footer": [[@"Maximum resolution uses the screen’s native pixels for sharper graphics. It uses more memory and battery and may lower the frame rate. Performance mode renders at a reduced size for higher frame rates. Both take effect the next time Android starts. "
+              stringByAppendingString:fast ? @"120 Hz makes motion smoother and uses more battery. It takes effect the next time Android starts. " : @""]
+              stringByAppendingString:tablet ? @"Tablet layout changes how Android lays out apps and takes effect the next time Android starts. Files you put into the Android folder appear in Android within a few seconds."
+                                             : @"Files you put into the Android folder appear in Android within a few seconds."],
+          @"rows": [@[row(@"cpu", @"Android version", @"17", nil), row(@"display", @"Display", rate, nil),
+                       @{@"symbol": @"viewfinder", @"title": @"Maximum resolution", @"detail": @"", @"url": @"", @"switch": MaximumResolutionKey},
+                       @{@"symbol": @"hare", @"title": @"Performance mode", @"detail": resolution, @"url": @"", @"switch": PerformanceModeKey}]
               arrayByAddingObjectsFromArray:[[(fast ? @[@{@"symbol": @"gauge.with.dots.needle.67percent", @"title": @"120 Hz",
                                                          @"detail": @"", @"url": @"", @"switch": Display120HzKey}] : @[])
               arrayByAddingObjectsFromArray:(tablet ? @[@{@"symbol": @"rectangle.split.2x1", @"title": @"Tablet layout",
@@ -1216,7 +1218,7 @@ static void AskForRoot(NSString* name) {
               arrayByAddingObject:row(@"folder", @"Shared files", @"Open in Files", files)]]},
         @{@"title": @"Speed", @"footer": JITFooter(),
           @"rows": @[@{@"symbol": @"bolt", @"title": @"JIT (needs a debugger)", @"detail": JITStatus(), @"url": @"", @"switch": JITKey},
-                     row(@"ant", @"Open with StikDebug", @"", StikDebugLink)]},
+                     row(@"ant", @"Open with StikDebug", @"", StikDebugLink())]},
         @{@"title": @"App stores", @"footer": @"F-Droid, the store of free and open-source apps, is always there. Google services adds microG, an open-source stand-in for Google Play services, and Aurora Store, which installs apps from Google Play; neither is made by Google. A Google account you do not use for anything else is safest. Changes take effect the next time Android starts.",
           @"rows": @[@{@"symbol": @"bag", @"title": @"Google services", @"detail": @"", @"url": @"", @"switch": GoogleServicesKey}]},
         @{@"title": @"Root", @"footer": RootFooter(),
@@ -1349,9 +1351,17 @@ static void AskForRoot(NSString* name) {
     if (NSURL* url = address.length ? [NSURL URLWithString:address] : nil)
         [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
 }
+
+// Launches Android and closes the settings sheet: the button of the screen the app starts on.
+- (void)startAndroid {
+    UIViewController* presented = self.presentingViewController;
+    id<AndroidLauncher> owner = static_cast<id<AndroidLauncher>>(presented);
+    if (![owner respondsToSelector:@selector(startAndroid)]) return;
+    [self dismissViewControllerAnimated:YES completion:^{ [owner startAndroid]; }];
+}
 @end
 
-@interface ValidationViewController : UIViewController <UIDocumentPickerDelegate>
+@interface ValidationViewController : UIViewController <UIDocumentPickerDelegate, AndroidLauncher>
 - (void)installApkAtURL:(NSURL*)source;
 - (void)chooseApkWhenReady;
 - (void)composeText;
@@ -1437,6 +1447,9 @@ static void AskForRoot(NSString* name) {
     self.back = ToolbarButton(@"chevron.backward", @"Android Back", self, @selector(guestBack));
     self.home = ToolbarButton(@"house", @"Android Home", self, @selector(guestHome));
     self.recents = ToolbarButton(@"square.on.square", @"Recent Apps", self, @selector(guestRecents));
+    // Android shows its own navigation bar (Back, Home, Recent Apps) at the bottom of its display
+    // (fixtures/overlay-framework), so these are kept only for the touch tests and never shown.
+    self.back.hidden = self.home.hidden = self.recents.hidden = YES;
     // Touch and hold Home: clear the apps in the background, as Clear all among Android's recent apps.
     __weak ValidationViewController* weakSelf = self;
     self.home.menu = [UIMenu menuWithChildren:@[
@@ -1497,7 +1510,7 @@ static void AskForRoot(NSString* name) {
             completion(@[install, text, settings, backups, bug, diagnostics, power]);
         }]]];
     UIStackView* controls = [[UIStackView alloc] initWithArrangedSubviews:
-        @[self.back, self.home, self.recents, self.more, self.run]];
+        @[self.more, self.run]];
     controls.distribution = UIStackViewDistributionFillEqually;
     controls.translatesAutoresizingMaskIntoConstraints = NO;
 
@@ -1641,22 +1654,10 @@ static void AskForRoot(NSString* name) {
     });
     // Signed without Extended Virtual Addressing, Android would take a quarter of an hour or more to
     // start and the person would only see it hang; say why at every launch, and let Android start anyway.
+    uint64_t highestAddress = 0;
     if (const uint64_t highest = HighestAddress(); highest && highest < (uint64_t{32} << 30)) {
         NSLog(@"Nestvane: only %llu bytes of address space; signed without Extended Virtual Addressing?", highest);
-        UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Signed Without the Capabilities Nestvane Needs"
-            message:[NSString stringWithFormat:@"iOS gives this copy of Nestvane %.0f GB of addresses, where it needs about 64 GB. "
-                                               @"Without them Android's code cannot run as translated and is interpreted instead: Android "
-                                               @"takes a quarter of an hour or more to start, and may never reach its home screen.\n\n"
-                                               @"Sign the IPA with a paid Apple Developer Program membership and the Extended Virtual "
-                                               @"Addressing and Increased Memory Limit capabilities. A free Apple ID cannot give them.",
-                                               double(highest) / 1e9]
-            preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"How to Sign" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
-            [UIApplication.sharedApplication openURL:[NSURL URLWithString:@"https://github.com/atomsprout/nestvane/blob/main/docs/installing.md"]
-                                             options:@{} completionHandler:nil];
-        }]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
-        [self presentViewController:alert animated:YES completion:nil];
+        highestAddress = highest;
     } else {
         [self tellOfStallReport];
     }
@@ -1683,7 +1684,78 @@ static void AskForRoot(NSString* name) {
         });
         return;
     }
-    [self runValidation];
+    // Tests start Android themselves; a person sees the settings first and starts Android from its
+    // Start button. NESTVANE_NO_LAUNCH_SCREEN=1 skips it, for the scripts that start the app and look
+    // at its Documents right away.
+    if (getenv("NESTVANE_NO_LAUNCH_SCREEN") || getenv("NESTVANE_INIT_SNAPSHOT_SECONDS")
+        || NSProcessInfo.processInfo.environment[@"NESTVANE_TEST_SWIPE"]
+        || NSProcessInfo.processInfo.environment[@"NESTVANE_TEST_TAPS"] || getenv("NESTVANE_TEST_SCREEN")
+        || NSProcessInfo.processInfo.environment[@"NESTVANE_TEST_APK"] || getenv("NESTVANE_TEST_ROTATE")
+        || getenv("NESTVANE_TEST_TURN") || NSProcessInfo.processInfo.environment[@"NESTVANE_TEST_TEXT"]
+        || getenv("NESTVANE_DISPLAY_RATE")) {
+        [self runValidation];
+        return;
+    }
+    [self showLaunchScreen];
+    // Signed without the capabilities Nestvane needs, the person sees why on the settings screen.
+    if (!highestAddress) return;
+    UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Signed Without the Capabilities Nestvane Needs"
+        message:[NSString stringWithFormat:@"iOS gives this copy of Nestvane %.0f GB of addresses, where it needs about 64 GB. "
+                                           @"Without them Android's code cannot run as translated and is interpreted instead: Android "
+                                           @"takes a quarter of an hour or more to start, and may never reach its home screen.\n\n"
+                                           @"Sign the IPA with a paid Apple Developer Program membership and the Extended Virtual "
+                                           @"Addressing and Increased Memory Limit capabilities. A free Apple ID cannot give them.",
+                                           double(highestAddress) / 1e9]
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"How to Sign" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        [UIApplication.sharedApplication openURL:[NSURL URLWithString:@"https://github.com/atomsprout/nestvane/blob/main/docs/installing.md"]
+                                         options:@{} completionHandler:nil];
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        UIViewController* shown = self.presentedViewController ?: self;
+        [shown presentViewController:alert animated:YES completion:nil];
+    });
+}
+
+// The screen the app starts on: settings, and Start at the bottom. Android does not start on its own.
+static UIView* LaunchFooterForSettings(SettingsViewController* settings) {
+    UIButton* start = [UIButton buttonWithType:UIButtonTypeCustom];
+    [start setTitle:@"Start Android" forState:UIControlStateNormal];
+    [start setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    [start setImage:[UIImage systemImageNamed:@"play.fill"] forState:UIControlStateNormal];
+    start.tintColor = UIColor.whiteColor;
+    start.titleLabel.font = [UIFont systemFontOfSize:19 weight:UIFontWeightSemibold];
+    start.backgroundColor = UIColor.systemBlueColor;
+    start.layer.cornerRadius = 14;
+    start.accessibilityLabel = @"Start Android";
+    __weak SettingsViewController* weak = settings;
+    [start addAction:[UIAction actionWithHandler:^(__kindof UIAction*) {
+        [weak startAndroid];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    UIView* view = [UIView new];
+    view.backgroundColor = [UIColor colorWithWhite:0.10 alpha:1];
+    view.frame = CGRectMake(0, 0, 0, 88);
+    [view addSubview:start];
+    start.translatesAutoresizingMaskIntoConstraints = NO;
+    [NSLayoutConstraint activateConstraints:@[
+        [start.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
+        [start.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-20],
+        [start.centerYAnchor constraintEqualToAnchor:view.centerYAnchor],
+        [start.heightAnchor constraintEqualToConstant:52],
+    ]];
+    return view;
+}
+
+- (void)showLaunchScreen {
+    SettingsViewController* settings = [SettingsViewController new];
+    settings.launchScreen = YES;
+    UINavigationController* sheet = [[UINavigationController alloc] initWithRootViewController:settings];
+    sheet.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    sheet.modalPresentationStyle = UIModalPresentationFullScreen;
+    settings.navigationItem.rightBarButtonItem = nil;
+    settings.tableView.tableFooterView = LaunchFooterForSettings(settings);
+    [self presentViewController:sheet animated:YES completion:nil];
 }
 
 - (void)setRunSymbol:(NSString*)symbol label:(NSString*)label {
@@ -1976,6 +2048,10 @@ static NSArray<NSURL*>* StallReports() {
     });
 }
 
+- (void)startAndroid {
+    if (self.run.enabled) [self runValidation];
+}
+
 - (void)runOrStop {
     if (_androidStop.stop_possible()) {
         _androidStop.request_stop();
@@ -2206,7 +2282,12 @@ static bool ApkContent(NSData* data) {
     self.details.text = nil;
     UIApplication.sharedApplication.idleTimerDisabled = YES;
     self.status.text = apkInbox ? @"Starting Android…" : @"Running ARM64 ELF validation…";
-    const auto displaySize = GuestDisplaySize(self.display.bounds.size);
+    const CGSize viewport = self.display.bounds.size;
+    const bool maximumResolution = [NSUserDefaults.standardUserDefaults boolForKey:MaximumResolutionKey];
+    const bool performanceMode = [NSUserDefaults.standardUserDefaults boolForKey:PerformanceModeKey] && !maximumResolution;
+    const auto standardSize = GuestDisplaySize(viewport, 0, performanceMode);
+    const auto displaySize = maximumResolution ? GuestDisplaySize(viewport, self.view.window.windowScene.screen.nativeScale)
+                                               : standardSize;
     _displayMadeWide = displaySize.width > displaySize.height;
     _rotationAsked = -1;  // Android keeps the rotation it was last asked for: say again which it is to be
     // A thread of its own, not a dispatch queue's: the runtime ends guest time slices with a signal to
@@ -2275,7 +2356,7 @@ static bool ApkContent(NSData* data) {
             NSString* report = [NSString stringWithFormat:@"%@ %@ | process %d | thermal %@ → %@%@%@ | pages read from storage %ld, faults %ld | %s | %s\n%@",
                 platform, UIDevice.currentDevice.systemVersion, NSProcessInfo.processInfo.processIdentifier,
                 before, ThermalState(), NSProcessInfo.processInfo.lowPowerModeEnabled ? @" | low power mode" : @"", front,
-                pageIns, long(events.faults), nestvane::prefetch::status().c_str(), nestvane::jit::prepare().c_str(), [NSString stringWithUTF8String:output.c_str()]];
+                pageIns, long(events.faults), nestvane::prefetch::status().c_str(), nestvane::jit::preparationReport().c_str(), [NSString stringWithUTF8String:output.c_str()]];
             NSError* error = nil;
             if (![report writeToURL:destination atomically:YES encoding:NSUTF8StringEncoding error:&error])
                 NSLog(@"Unable to export report: %@", error);
@@ -2324,23 +2405,28 @@ static bool ApkContent(NSData* data) {
             // The rate Android composes at is fixed when it starts (GuestDisplayRate).
             setenv("NESTVANE_DISPLAY_HZ", @(GuestDisplayRate()).stringValue.UTF8String, 1);
             setenv("NESTVANE_GOOGLE_SERVICES", [NSUserDefaults.standardUserDefaults boolForKey:GoogleServicesKey] ? "1" : "0", 1);
-            // On an iPad the display has several times a phone's pixels. Android is told they are as
-            // many times denser, so that its screens are laid out as on a phone and drawn sharp.
-            // With the tablet layout, the short side is 800 of Android's units instead of 590, which
-            // is a tablet to Android: a taskbar, and two panes where apps have them. It is the default
-            // on an iPad since 2.4 (registered in main); the switch in the settings turns it off.
-            if (!getenv("NESTVANE_DISPLAY_DENSITY") && std::min(displaySize.width, displaySize.height) > defaultGuestWidth) {
-                const bool tablet = [NSUserDefaults.standardUserDefaults boolForKey:TabletLayoutKey];
-                const double shortSide = tablet ? 800.0 : 590.0;
-                if (tablet) {
-                    setenv("NESTVANE_TABLET_LAYOUT", "1", 0);
-                    // Two panes need Android's multi-window, which its low-memory profile switches off
-                    // (tools/prepare-boot-image.py sets the profile for phones). An iPad with 8 GB gets
-                    // the full profile with the tablet layout; Android then keeps more processes.
-                    if (NSProcessInfo.processInfo.physicalMemory >= 7ull << 30) setenv("NESTVANE_LOW_RAM", "0", 0);
+            // Keep explicit test overrides. Otherwise recompute density and tablet layout on each
+            // Android start, so switching back from native resolution clears the old density.
+            static const bool densityOverride = getenv("NESTVANE_DISPLAY_DENSITY") != nullptr;
+            static const bool tabletOverride = getenv("NESTVANE_TABLET_LAYOUT") != nullptr;
+            static const bool lowRamOverride = getenv("NESTVANE_LOW_RAM") != nullptr;
+            const auto shortSide = std::min(standardSize.width, standardSize.height);
+            const bool largeDisplay = shortSide > nestvane::defaultGuestWidth;
+            const bool tablet = largeDisplay && [NSUserDefaults.standardUserDefaults boolForKey:TabletLayoutKey];
+            if (!tabletOverride) setenv("NESTVANE_TABLET_LAYOUT", tablet ? "1" : "0", 1);
+            // Two panes need multi-window, which the low-memory Android profile switches off.
+            if (!lowRamOverride) {
+                if (tablet && NSProcessInfo.processInfo.physicalMemory >= (7ull << 30)) setenv("NESTVANE_LOW_RAM", "0", 1);
+                else unsetenv("NESTVANE_LOW_RAM");
+            }
+            if (!densityOverride) {
+                const int standardDensity = largeDisplay ? int(std::lround(160.0 * shortSide / (tablet ? 800.0 : 590.0))) : 160;
+                if (maximumResolution || largeDisplay) {
+                    const int density = nestvane::guestDisplayDensity(standardSize, displaySize, standardDensity);
+                    setenv("NESTVANE_DISPLAY_DENSITY", @(density).stringValue.UTF8String, 1);
+                } else {
+                    unsetenv("NESTVANE_DISPLAY_DENSITY");
                 }
-                const int density = int(std::lround(160.0 * std::min(displaySize.width, displaySize.height) / shortSide));
-                setenv("NESTVANE_DISPLAY_DENSITY", @(density).stringValue.UTF8String, 1);
             }
             // Android's sound comes out of the phone.
             static dispatch_source_t audioWatch;
@@ -3024,18 +3110,14 @@ int main(int argc, char* argv[]) {
     }
     // The JIT's executable memory is made before anything else runs: on iOS 26 and later the debugger writes
     // it while the app stands still, and must have detached before Android's first fault.
+    // Use the process's debugging permission, not a service-specific launch flag. An explicit opt-out
+    // still wins (for example when debugging in Xcode without the JIT setup script).
     @autoreleasepool {
-        // Used when the app was started with a debugger (StikDebug starts it suspended and attaches): no wait
-        // for one. Not on a device whose memory leaves no room for the JIT's view of the code table.
-        // NESTVANE_JIT=0 keeps it off (Xcode on iOS 26 and later, which does not answer its request).
         [NSUserDefaults.standardUserDefaults registerDefaults:@{JITKey: @YES}];
-        const bool room = NSProcessInfo.processInfo.physicalMemory >= (7ull << 30);
-        if ([NSUserDefaults.standardUserDefaults boolForKey:JITKey] && room && !getenv("NESTVANE_JIT")) {
-            setenv("NESTVANE_JIT", "1", 1);
-            setenv("NESTVANE_JIT_WAIT", "0", 0);
-        }
+        const char* override = getenv("NESTVANE_JIT");
+        const bool disabled = override && std::string_view(override) == "0";
+        nestvane::jit::prepare(!disabled && [NSUserDefaults.standardUserDefaults boolForKey:JITKey]);
     }
-    nestvane::jit::prepare();
     // While the JIT is in use, what it has translated goes to Documents/jit-statistics.txt every 15 s:
     // opened from StikDebug, the app has none of the test hooks that write the other reports.
     if (nestvane::jit::active()) {

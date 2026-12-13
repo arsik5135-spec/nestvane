@@ -50,6 +50,10 @@ Apps that use either camera interface work (Camera2, and since 1.14 the older Ca
 
 More → Settings has Nestvane's own settings: its version, where the shared files are, **120 Hz** on a ProMotion screen (smoother, uses more battery; it applies from the next start of Android), **Allow root** and the apps that asked for it, and **Check for updates**.
 
+**More → Settings → Android → Maximum resolution** renders Android at the native pixel resolution of the display area, up to the renderer's limit. It makes text and graphics sharper but uses more memory and battery and may lower the frame rate. **Performance mode** renders at about 80% of the size in each direction for higher frame rates; maximum resolution wins when both are on. Stop and start Android to apply either.
+
+The app starts on its settings screen, with **Start Android** at the bottom: Android starts only when it is pressed. When Android runs, Back, Home and Recent Apps are Android's own navigation bar at the bottom of its display.
+
 On an iPad there is also **Tablet layout**, on at first since 2.4: Android lays its screens out as on a tablet, with a taskbar, and with two panes in Settings and in apps that have them. Turned off, Android is laid out as on a phone, sharp and filling the screen. The switch takes effect the next time Android starts.
 
 Android's own Settings show Wi-Fi and Bluetooth as off, and Bluetooth cannot be turned on: there is no such hardware inside Nestvane. Android is online all the same, over the iPhone's Wi-Fi or cellular connection.
@@ -58,10 +62,10 @@ Android's own Settings show Wi-Fi and Bluetooth as off, and Bluetooth cannot be 
 
 Apps' own native code (games, Flutter and React Native apps, browsers' engines) normally runs 70 to 90 times slower than the rest of Android, because iOS does not let an app make code of its own. It may when Nestvane was started with a debugger attached. Nestvane then translates such code on the device and it runs at nearly full speed.
 
-Since 2.5.1 this needs no switch: open Nestvane from StikDebug and the JIT is used; open it as usual and Nestvane interprets that code as before, with no wait. More → Settings → Speed has:
+Nestvane detects debugging permission granted by iOS, regardless of which service launched it. A normal launch interprets that code without waiting. More → Settings → Speed has:
 
-- **JIT (needs a debugger)**, on at first. The row shows **Running** when Nestvane was opened with a debugger and the JIT is in use, and **Not opened from a debugger** otherwise. Turned off, the JIT is never used.
-- **Open with StikDebug**: opens StikDebug, which asks once (**Enable and Run Script**) and then starts Nestvane with its debugger and its universal script. Close Nestvane first.
+- **JIT (needs a debugger)**, on by default. **Running** means Nestvane verified it can execute translated code; **Off** means it was explicitly disabled. Other messages distinguish missing debugging permission, a failed JIT setup, and a lack of address space. The switch applies when Nestvane itself is relaunched.
+- **Open with StikDebug**: opens StikDebug, which asks once (**Enable and Run Script**) and then starts Nestvane with its debugger and universal script. Close Nestvane first. Other services can also be used if they leave iOS debugging permission in place and, on iOS 26 and later, support the same JIT memory setup during launch.
 
 What it takes on iOS 26 and later (tried on an iPhone 17 Pro with iOS 27.2.1 and StikDebug 3.2.2):
 
@@ -73,7 +77,7 @@ On that iPhone 17 Pro, opened from StikDebug, Nestvane reported "JIT: iOS 27, 64
 
 - Since 2.5.2 it also covers a program started with `execve` from an app's own files or from `/data/local/tmp`, such as Termux's programs. This was released without a run on a device with the JIT; if a program started from a shell misbehaves only with the JIT, turn the JIT off and tell us.
 - It sets aside 64 MB for translated code, which counts as memory in use. At most six Android processes use it at a time; the one in front comes first.
-- Each process that uses it needs its own copy of Nestvane's code table in the address space, about 10 GB of contiguous addresses. A device with less than 7 GB of memory, such as an iPhone 14, does not have that much left once Android has started, so there the JIT stays off.
+- Each process that uses it needs its own copy of Nestvane's code table in the address space, about 10 GB of contiguous addresses. A device with less than 7 GB of memory, such as an iPhone 14, may not have enough address space left after Android starts; in that case the affected code is interpreted.
 - iOS 17.0 to 17.3: start Nestvane from Xcode (or attach lldb to it as it starts) and detach again.
 - Xcode on iOS 26 and later does not answer the JIT's request and stops at it: set `NESTVANE_JIT=0` in the scheme when debugging Nestvane itself.
 
