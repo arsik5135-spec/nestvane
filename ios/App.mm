@@ -1396,6 +1396,8 @@ static void AskForRoot(NSString* name) {
     BOOL _backupBusy;          // a backup or a restore is under way
     BOOL _startAfterBackup;    // Android was running when the backup began
     enum { PickApk, PickBackupPlace, PickBackup, PickImportFile } _picking;
+    BOOL _imeShown;                // Android's keyboard is up: the panel answers it
+    CFAbsoluteTime _suppressedUntil;  // hide reports are ignored until then, after BACK closed Android's
 }
 
 - (BOOL)prefersStatusBarHidden {
@@ -2069,12 +2071,19 @@ static NSArray<NSURL*>* StallReports() {
 // with the field's focus. What is typed goes to Android as its own `input` command runs it, so the
 // text lands in whatever field there has the focus; return also presses Enter there.
 - (void)updateIOSKeyboardBar {
-    const BOOL wanted = _apkInbox && !self.display.hidden &&
+    const BOOL wanted = _apkInbox && !self.display.hidden && _imeShown &&
         [NSUserDefaults.standardUserDefaults boolForKey:IOSKeyboardKey];
     if (self.iosKeyboardBar.hidden == wanted) {
         self.iosKeyboardBar.hidden = !wanted;
-        if (wanted) [self.iosKeyboardField becomeFirstResponder];
-        else if ([self.iosKeyboardField isFirstResponder]) [self.iosKeyboardField resignFirstResponder];
+        if (wanted) {
+            // Android's keyboard has come up: send BACK to close it, and take no notice of the
+            // hide that follows for a moment, so it is not read as the person closing the panel.
+            if (const auto inbox = _apkInbox) inbox->submitLine("shell", "input keyevent 4");
+            _suppressedUntil = CFAbsoluteTimeGetCurrent() + 1.5;
+            [self.iosKeyboardField becomeFirstResponder];
+        } else if ([self.iosKeyboardField isFirstResponder]) {
+            [self.iosKeyboardField resignFirstResponder];
+        }
     }
 }
 
@@ -2876,6 +2885,20 @@ static bool ApkContent(NSData* data) {
                     });
                 }
             };
+            // Android's keyboard showing or hiding, from its own log, marshalled onto the main
+            // queue: the panel shows in its place when the switch in the settings is on.
+            __weak ValidationViewController* weakOwner = self;
+            const auto imeChanged = [weakOwner](bool shown) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    ValidationViewController* owner = weakOwner;
+                    if (!owner) return;
+                    // BACK closed Android's keyboard to open the panel: a hide right after is
+                    // that, not the person putting the keyboard away.
+                    if (!shown && CFAbsoluteTimeGetCurrent() < owner->_suppressedUntil) return;
+                    owner->_imeShown = shown;
+                    [owner updateIOSKeyboardBar];
+                });
+            };
             const auto runAndroid = [&]() -> nestvane::DynamicReport {
                 if (!ready) {
                     NSLog(@"Unable to create guest data directory: %@", directoryError);
@@ -2886,7 +2909,8 @@ static bool ApkContent(NSData* data) {
                     stringByAppendingPathComponent:@"NestvaneGfxstream.framework/NestvaneGfxstream"];
                 if (![manager fileExistsAtPath:rendererPath]) {
                     return nestvane::probeInit(initRoot.fileSystemRepresentation, database.fileSystemRepresentation,
-                                               progress, {}, touch, {}, apkInbox, stop, exportWatchdog, exportLiveSnapshot);
+                                               progress, {}, touch, {}, apkInbox, stop, exportWatchdog, exportLiveSnapshot,
+                                               {}, imeChanged);
                 }
 
                 // The code pages the last start used, read in on other cores while this one begins
@@ -2965,7 +2989,7 @@ static bool ApkContent(NSData* data) {
                 });
                 auto boot = nestvane::probeInit(initRoot.fileSystemRepresentation, database.fileSystemRepresentation,
                                                 progress, renderer.pipeFactory(), touch, nestvane::makeIOSCamera(),
-                                                apkInbox, stop, exportWatchdog, exportLiveSnapshot, renderer.colorDma());
+                                                apkInbox, stop, exportWatchdog, exportLiveSnapshot, renderer.colorDma(), imeChanged);
                 boot.report.insert(0, "Local Android renderer initialized\n");
                 return boot;
             };

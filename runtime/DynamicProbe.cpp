@@ -1257,7 +1257,7 @@ DynamicReport probeInit(const std::string& directory, const std::string& databas
                         GraphicsPipeFactory graphics, std::shared_ptr<GuestTouch> touch,
                         std::shared_ptr<GuestCameraSource> camera, std::shared_ptr<GuestApkInbox> apkInbox,
                         std::stop_token stop, const BootProgress& watchdog, const BootProgress& liveSnapshot,
-                        std::shared_ptr<GuestColorDma> graphicsDma) {
+                        std::shared_ptr<GuestColorDma> graphicsDma, const std::function<void(bool)>& ime) {
     try {
         if (progress) progress("Starting Android 17 init");
         namespace fs = std::filesystem;
@@ -1565,10 +1565,24 @@ service nestvane-trim /system/bin/sh /system/etc/nestvane/trim.sh
             }
         }
         bool smokeActivityOpened = false;
+        bool imeShown = false;
         bool bootBroadcastCompleted = false, displayInactive = false, launcherDrawn = false, wakeSent = false;
         hostnet::offline() = false;
         if (progress || expectSmoke || startupTouch) linux.androidLogObserver = [&](std::string_view message) {
             const auto line = message.substr(0, message.find('\n'));
+            // Whether Android's keyboard is showing, from the IME tracker's log: the app shows its
+            // own keyboard panel instead of Android's when it does. A line says a show or a hide
+            // was asked for or happened; a request the system cancels (onCancelled) changes nothing.
+            if (ime && line.starts_with("ImeTracker:")) {
+                const bool askedShow = line.find("onRequestShow") != std::string_view::npos ||
+                    line.find("onShow") != std::string_view::npos;
+                const bool askedHide = line.find("onRequestHide") != std::string_view::npos ||
+                    line.find("onHide") != std::string_view::npos;
+                if (askedShow != askedHide && askedShow != imeShown) {
+                    imeShown = askedShow;
+                    ime(askedShow);
+                }
+            }
             // Which way up Android's display is, for the app that shows it: the activity manager logs the
             // whole configuration when it changes, as Android starts too, and the display's rotation is in it.
             if (line.starts_with("ActivityTaskManager: Config changes=")) {

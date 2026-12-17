@@ -45,6 +45,7 @@ DynamicReport probeInit(const std::string& directory, const std::string& databas
                         std::shared_ptr<GuestCameraSource> camera = {},
                         std::shared_ptr<GuestApkInbox> apkInbox = {}, std::stop_token stop = {},
                         const BootProgress& watchdog = {}, const BootProgress& liveSnapshot = {},
-                        std::shared_ptr<GuestColorDma> graphicsDma = {});
+                        std::shared_ptr<GuestColorDma> graphicsDma = {},
+                        const std::function<void(bool)>& ime = {});
 
 } // namespace nestvane
