@@ -10433,28 +10433,44 @@ std::string ProbeLinux::guestCodeFileName(std::string_view path) const {
 
 // The host memory behind each guest process's address space, largest first.
 std::string ProbeLinux::memoryReport(const Machine& machine) const {
+    const auto reportStarted = std::chrono::steady_clock::now();
+    // vm_region_64 over every guest run stalls the main loop. Keep the reserved-address summary
+    // in ordinary snapshots and diagnostics; request per-process resident/dirty counts explicitly.
+    const bool detailed = std::getenv("NESTVANE_MEMORY_REPORT_FULL") || std::getenv("NESTVANE_MEMORY_DETAIL");
     struct Row { uint64_t pid; std::string name; GuestSpace::Usage usage; size_t runs; };
     std::vector<Row> rows;
     GuestSpace::Usage total;
-    for (const auto& [id, process] : processes) {
-        const auto* space = process == current->process.get() ? machine.space.get() : process->space.get();
-        if (!space) continue;
-        rows.push_back({id, process->executable, space->usage(), space->runCount()});
-        total.resident += rows.back().usage.resident;
-        total.dirty += rows.back().usage.dirty;
-        total.swapped += rows.back().usage.swapped;
+    if (detailed) {
+        for (const auto& [id, process] : processes) {
+            const auto* space = process == current->process.get() ? machine.space.get() : process->space.get();
+            if (!space) continue;
+            rows.push_back({id, process->executable, space->usage(), space->runCount()});
+            total.resident += rows.back().usage.resident;
+            total.dirty += rows.back().usage.dirty;
+            total.swapped += rows.back().usage.swapped;
+        }
     }
+    const auto usageFinished = std::chrono::steady_clock::now();
     std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) {
         return a.usage.dirty + a.usage.swapped > b.usage.dirty + b.usage.swapped;
     });
     std::ostringstream out;
     constexpr uint64_t MiB = 1024 * 1024;
-    out << "  guest address spaces: " << rows.size() << ", MiB resident " << total.resident / MiB << ", dirty "
-        << total.dirty / MiB << ", compressed or swapped " << total.swapped / MiB << "\n";
-    for (size_t index = 0; index < rows.size() && index < 16; ++index)
-        out << "    pid " << rows[index].pid << " " << rows[index].name << ": resident " << rows[index].usage.resident / MiB
-            << ", dirty " << rows[index].usage.dirty / MiB << ", swapped " << rows[index].usage.swapped / MiB
-            << " MiB in " << rows[index].runs << " runs\n";
+    if (detailed) {
+        out << "  guest address spaces: " << rows.size() << ", MiB resident " << total.resident / MiB << ", dirty "
+            << total.dirty / MiB << ", compressed or swapped " << total.swapped / MiB << "\n";
+        for (size_t index = 0; index < rows.size() && index < 16; ++index)
+            out << "    pid " << rows[index].pid << " " << rows[index].name << ": resident " << rows[index].usage.resident / MiB
+                << ", dirty " << rows[index].usage.dirty / MiB << ", swapped " << rows[index].usage.swapped / MiB
+                << " MiB in " << rows[index].runs << " runs\n";
+    } else {
+        size_t count = 0;
+        for (const auto& [id, process] : processes) {
+            const auto* space = process == current->process.get() ? machine.space.get() : process->space.get();
+            if (space) ++count;
+        }
+        out << "  guest address spaces: " << count << "; detailed residency on request\n";
+    }
     // The host's address space is what runs out first (every guest process's memory is somewhere in
     // it): how much each process has reserved there, largest first, by the name of its main thread.
     {
@@ -10580,6 +10596,12 @@ std::string ProbeLinux::memoryReport(const Machine& machine) const {
             break;
         }
     }
+    if (std::getenv("NESTVANE_MEMORY_REPORT_TIME"))
+        out << "  memory report time: usage "
+            << std::chrono::duration_cast<std::chrono::milliseconds>(usageFinished - reportStarted).count()
+            << " ms, formatting "
+            << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - usageFinished).count()
+            << " ms\n";
     return out.str();
 }
 
