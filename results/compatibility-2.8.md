@@ -1,0 +1,14 @@
+# 2.8 兼容性复测（2026-12-20）
+
+设备：iPhone 14（iPhone14,7）、iOS 17.3.1，保留原有 Android 数据；iOS 应用不使用 JIT。下表的自带测试 APK 一轮运行于 2.8 版本号写入前的候选构建（2.7 的客体与图形产物、提交 `b1a7100` 的运行时）；2.8 最终构建仍需单独做应用回归。历史反馈来自 1.20，原 issue #5 已无法通过 GitHub API 打开，现由 [#9](https://github.com/atomsprout/nestvane/issues/9) 跟踪。下表只记录本次真正执行过的路径；“未复现”不等于所有应用和文件都正常。
+
+| 场景 | 输入和操作 | 结果 | 状态 |
+| --- | --- | --- | --- |
+| iOS 菜单装 APK | 自带 `nestvane-media-test.apk`，通过 `NESTVANE_TEST_APK` 走应用的 Install APK 路径 | `accepted 1`、`result 0`，0.4 秒安装 | 此路径未复现失败；**不是** Android 文件管理器里点 APK 的测试 |
+| 录音 | 测试应用 `RecordActivity` 的 `loop`：播放 1 kHz，同时录 2 秒麦克风 | 返回 48000 Hz、96000 帧，但 RMS 21、估计音调 649 Hz；声音太小，不能据此判断有无杂音 | 录音 API 运行；质量待复测 |
+| 视频保存 | 同一应用 `store-recorder`：MediaRecorder 直接写 MediaStore | 返回 URI，媒体库和文件大小均为 847842 字节 | 保存路径未复现失败；未验证播放画面 |
+| 分享崩溃、播放黑屏、闪线、Heesay 慢 | 旧反馈没有对应版本、具体文件或操作路径 | 无有效复现输入 | 未验证，保持 #9 开放 |
+
+上述三项在同一轮设备启动中执行；`generated/release-2.8-checks/media-boot-progress.txt` 和 `media-apk-result.txt`、`media-shell.txt` 是本机生成的原始记录，不纳入 Git。日志里没有这三项对应的 `Fatal signal` 或 `FATAL EXCEPTION`。
+
+按用户要求补充的可信 APK：F-Droid 官方提供的 [Material Files 1.7.5 (40)](https://f-droid.org/en/packages/me.zhanghai.android.files/) 与 [Fossify Gallery 1.14.3 (50)](https://f-droid.org/packages/org.fossify.gallery/)。下载后两份 ZIP 均通过 `unzip -tq`；SHA-256 分别为 `2fe900bf43d725b655008d438f5ca46d0da0f301e3784403b5b96c3fc2df6e8a`、`2d330eda61579d2ae499bc2accab6e4d6bb77de96d2877ff90e481fac96e1b76`。在正式开机门槛结束后安装并复测，避免改变与基线比较时的应用集合。
