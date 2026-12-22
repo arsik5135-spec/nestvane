@@ -121,6 +121,7 @@ struct GuestMicrophone {
     std::atomic<uint32_t> peak{0};
     std::atomic<uint64_t> tracedReadFrames{0}, tracedReadZeros{0};
     std::atomic<uint64_t> tracedCaptureCalls{0}, tracedRequestedFrames{0}, tracedReturnedFrames{0}, tracedShortCalls{0}, tracedShortNonblocking{0};
+    std::atomic<uint64_t> tracedPreviousCaptureMs{0}, tracedLongCaptureGaps{0}, tracedLongestCaptureGapMs{0};
 
     void configure(uint32_t newRate, uint32_t newChannels, uint32_t newBits) {
         const std::lock_guard guard(lock);

@@ -1,6 +1,6 @@
 # iPhone 14 microphone capture investigation
 
-Status: reproducible defect, root cause not yet fixed. Test device: iPhone 14
+Status: fixed in the follow-up RemoteIO candidate, pending full release gates. Test device: iPhone 14
 `00008110-001650202E81401E`. Public baseline: v2.8.6. The diagnostic builds
 used the same guest image and a manually signed executable with counters gated
 by `NESTVANE_MIC_TRACE=1`.
@@ -46,8 +46,30 @@ reproduced with `rg -c 'producerThread was late'` on the log.
   produced 56.7% zeros.
 
 All experimental changes above were removed from source. The fixture and
-gated counters remain to support a measured fix. A release must show the WAV
-silence runs disappear, then pass the existing app and iPhone 14 boot gates.
+gated counters remain to support a measured fix.
+
+## Cause and candidate fix
+
+The iOS AVAudioEngine tap delivered exactly 4,800 frames per callback, only
+10 callbacks/s, about 100 ms apart. This persisted after requesting a 5.3 ms
+actual session I/O duration and changing the requested tap buffer from 1,024
+to 256 frames. The ranchu HAL expects samples far more often, so it timed out
+and inserted silence. The RemoteIO AudioUnit input callback instead supplies
+256 frames about 188 times/s at 48 kHz, with a longest steady-state interval
+near 5.6 ms. The RemoteIO output callback keeps the unit clocked; the input
+unit restarts if callbacks stall while Android is recording.
+
+On the default RemoteIO candidate, the five-second 48 kHz `MIC` and
+`UNPROCESSED` WAVs had 2.0% and 1.4% exact zeros and **zero gaps >=10 ms**.
+In a repeat run they had 1.8% and 1.5% exact zeros, also zero long gaps.
+The 48 kHz playback-plus-recording WAV had 1.4% exact zeros and zero long
+gaps while Android's playback supplied about 192 KB/s with no shortfalls.
+A 16 kHz playback-plus-recording WAV likewise had 1.4% exact zeros and zero
+long gaps. The playback counters confirm delivery to the iOS output callback;
+speaker audibility was not separately measured.
+
+Full app regression and the required iPhone 14 11-start boot gate must still
+pass before this candidate can be released.
 
 The public [AOSP Goldfish HAL change](https://android.googlesource.com/device/generic/goldfish/+/refs/tags/platform-tools-30.0.5%5E1..refs/tags/platform-tools-30.0.5/)
 shows the producer thread, ring buffer, and late-producer silence branch.
