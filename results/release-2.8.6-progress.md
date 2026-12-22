@@ -1,0 +1,13 @@
+# 2.8.6 release verification
+
+Status: release candidate tested; publication recorded below when complete. Version 2.8.6 and tag `v2.8.6` contain no digit 4.
+
+This version fixes the Google services toggle when a bundled optional system app has been updated into `/data/app`. On the published 2.8.5 IPA, Aurora Store remained in the Android app drawer after the setting was turned off and Android restarted. In the 2.8.6 signed candidate on the same iPhone 14, the same Aurora 4.8.4 → 4.8.6 update followed by turning the setting off removed Aurora and both microG packages. F-Droid remained installed. The script, inputs, package queries, and screenshots are in [google-services-updated-app-cleanup-2.8.6.md](google-services-updated-app-cleanup-2.8.6.md).
+
+The Release configuration build succeeded for iPhone 14. The staged `stores.sh` SHA-256 matched the source at `1df22ebd59b899c3fbaa03402c2836c70b17c8fe7b6bcb05aa00e9ac612b6b6f`. The unsigned `generated/release/Nestvane-2.8.6.ipa` passed `unzip -tq`, contains no provisioning profile or `_CodeSignature`, is **1,484,942,400 bytes**, and has SHA-256 `4e2de29739757b2cc8a1c31450b77400b250e89a6862585e5b9f597013ce495b`. I unpacked that exact IPA, copied the development provisioning profile, signed its frameworks and main app, verified the signature, and installed it on iPhone 14 (iOS 17.3.1). The unpacked IPA's `stores.sh` matched the same source SHA-256.
+
+The exact IPA test build passed `tools/regress-apps.sh 00008110-001650202E81401E`: **25/25** expected foreground checks, **3.00 GB** peak iOS footprint (1.33 GB below the limit), zero Nestvane-ended apps, zero waiting-thread index errors, and zero fatal signals, exceptions or ANRs. Full local output: ignored `generated/aurora-evaluation/regress-apps-2.8.6.log`.
+
+The required iPhone 14 **11-start boot gate** passed with all measurements accepted by the script: starts 2–11 median **7,979 ms** versus the same-device **7,452 ms** baseline (**+7.1%**, within the 10% threshold). `tools/boot-check.sh 00008110-001650202E81401E --record` left the baseline at 7,452 ms because the candidate was slightly slower. Full local output: ignored `generated/aurora-evaluation/boot-2.8.6.log`.
+
+The separate Aurora 4.8.6 interrupted-install experiment did **not** establish automatic recovery; that newer version is not bundled here. The original iOS host exit in [#11](https://github.com/atomsprout/nestvane/issues/11) still has no same-time cause log. The historical microphone, line artifact and HeeSay reports in [#9](https://github.com/atomsprout/nestvane/issues/9) still lack a reproducible current input or accessible exact app package. This release does not claim those reports fixed.
