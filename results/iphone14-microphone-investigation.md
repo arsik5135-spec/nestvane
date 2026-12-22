@@ -1,6 +1,6 @@
 # iPhone 14 microphone capture investigation
 
-Status: fixed in the RemoteIO candidate; exact IPA regression passed, boot gate pending. Test device: iPhone 14
+Status: fixed in 2.8.7; exact IPA regression and boot gate passed. Test device: iPhone 14
 `00008110-001650202E81401E`. Public baseline: v2.8.6. The diagnostic builds
 used the same guest image and a manually signed executable with counters gated
 by `NESTVANE_MIC_TRACE=1`.
@@ -68,8 +68,9 @@ A 16 kHz playback-plus-recording WAV likewise had 1.4% exact zeros and zero
 long gaps. The playback counters confirm delivery to the iOS output callback;
 speaker audibility was not separately measured.
 
-The exact 2.8.7 IPA extraction passed the full 25-app regression. The required
-iPhone 14 11-start boot gate must still pass before release.
+The exact 2.8.7 IPA extraction passed the full 25-app regression and required
+iPhone 14 11-start boot gate. The boot median was 8082 ms against the 7452 ms
+baseline (+8.5%, within the 10% threshold).
 
 The public [AOSP Goldfish HAL change](https://android.googlesource.com/device/generic/goldfish/+/refs/tags/platform-tools-30.0.5%5E1..refs/tags/platform-tools-30.0.5/)
 shows the producer thread, ring buffer, and late-producer silence branch.
