@@ -21,3 +21,9 @@ The reference emulator used gfxstream with software rendering. Its deprecated ma
 A final unmodified 2.8.7 iPhone launch captured the host console (`generated/issue9-287/ios-app-console.log`). It reports OpenGL ES 3.0 through ANGLE Metal on the Apple A15 GPU and advertises `GL_EXT_texture_format_BGRA8888` and `GL_APPLE_texture_format_BGRA8888`. No `glTexImage2D` failure was emitted to that captured console during Luanti startup. The macOS host-GPU BGRA error therefore cannot be treated as the iPhone cause. Luanti and its APK were removed again after this trace (`generated/issue9-287/shell-console-uninstall.txt`).
 
 After the checks, both temporary guest apps were uninstalled. A `pm list packages` query for both package IDs returned no entries (`generated/issue9-287/shell-after-uninstall.txt`); the final Luanti retest was followed by another empty package query (`shell-final-uninstall.txt`). The two APK copies in Nestvane's iOS Documents folder were removed. The exact previously verified 2.8.7 extraction was reinstalled after the diagnostic builds and launched successfully (host PID 2256). The temporary reference emulator was stopped and removed.
+
+## Display completion follow-up
+
+The unmodified published build was relaunched on iPhone 14 with `NESTVANE_DISPLAY_FINISH=1`, which calls `glFinish` after copying each display surface. Its [screen capture](luanti-display-finish-2.8.7.png) still has the same missing words and displaced glyphs. Waiting for the GPU at that point does not resolve the defect; the synchronized path is not a candidate default.
+
+The Luanti package was uninstalled again; `pm list packages net.minetest.minetest` returned no entry (`generated/issue15-candidate/shell-finish-uninstall.txt`). Its APK copy was removed from the iOS Documents folder.
