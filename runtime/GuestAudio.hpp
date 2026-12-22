@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <vector>
@@ -118,6 +119,8 @@ struct GuestMicrophone {
     // For a report: the bytes the guest has taken, and the loudest 16-bit sample among them.
     std::atomic<uint64_t> given{0};
     std::atomic<uint32_t> peak{0};
+    std::atomic<uint64_t> tracedReadFrames{0}, tracedReadZeros{0};
+    std::atomic<uint64_t> tracedCaptureCalls{0}, tracedRequestedFrames{0}, tracedReturnedFrames{0}, tracedShortCalls{0}, tracedShortNonblocking{0};
 
     void configure(uint32_t newRate, uint32_t newChannels, uint32_t newBits) {
         const std::lock_guard guard(lock);
@@ -155,12 +158,18 @@ struct GuestMicrophone {
         given += count;
         if (bits.load() == 16) {
             uint32_t loudest = peak.load();
+            uint64_t zeros = 0;
             for (size_t at = 0; at + 1 < count; at += 2) {
                 int16_t sample;
                 std::memcpy(&sample, out + at, sizeof(sample));
                 loudest = std::max<uint32_t>(loudest, uint32_t(sample < 0 ? -int32_t(sample) : sample));
+                zeros += sample == 0;
             }
             peak = loudest;
+            if (std::getenv("NESTVANE_MIC_TRACE")) {
+                tracedReadFrames += count / 2;
+                tracedReadZeros += zeros;
+            }
         }
         return count;
     }

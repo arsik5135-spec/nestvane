@@ -48,6 +48,9 @@ extern "C" int proc_regionfilename(int pid, uint64_t address, void* buffer, uint
 // Where the output of Android's sound stands, in words, for the rate report (NESTVANE_DISPLAY_RATE).
 static NSString* GuestAudioOutputState = @"not started";
 static NSString* GuestMicrophoneState = @"idle";
+// Diagnostic only: compare the iOS input tap with its converted samples when investigating gaps.
+static std::atomic<uint64_t> MicrophoneTapFrames{0}, MicrophoneTapZeros{0};
+static std::atomic<uint64_t> MicrophoneConvertedFrames{0}, MicrophoneConvertedZeros{0};
 
 static UIImage* ImageOfSurface(IOSurfaceRef surface) {
     if (!surface || IOSurfaceLock(surface, kIOSurfaceLockReadOnly, nullptr) != 0) return nil;
@@ -365,6 +368,14 @@ std::jthread StartDisplayReader(const nestvane::GfxstreamSession& renderer, Disp
                     if (givenNow || microphone.wanted.load())
                         [rates appendFormat:@"microphone %@: %.0f bytes a second to Android, peak %u\n", GuestMicrophoneState,
                             double(givenNow - std::exchange(givenBefore, givenNow)) / seconds, microphone.peak.exchange(0)];
+                    if (std::getenv("NESTVANE_MIC_TRACE"))
+                        [rates appendFormat:@"microphone tap %llu frames, %llu exact zeros; converted %llu frames, %llu exact zeros; kernel read %llu frames, %llu exact zeros; capture %llu calls, %llu requested, %llu returned, %llu short (%llu nonblocking)\n",
+                            MicrophoneTapFrames.exchange(0), MicrophoneTapZeros.exchange(0),
+                            MicrophoneConvertedFrames.exchange(0), MicrophoneConvertedZeros.exchange(0),
+                            microphone.tracedReadFrames.exchange(0), microphone.tracedReadZeros.exchange(0),
+                            microphone.tracedCaptureCalls.exchange(0), microphone.tracedRequestedFrames.exchange(0),
+                            microphone.tracedReturnedFrames.exchange(0), microphone.tracedShortCalls.exchange(0),
+                            microphone.tracedShortNonblocking.exchange(0)];
                 }
                 soundBefore = soundNow;
                 playedBefore = playedNow;
@@ -856,6 +867,14 @@ static void FollowGuestMicrophone() {
     // and Android with it: without the microphone Android goes on recording silence.
     @try {
     [made.inputNode installTapOnBus:0 bufferSize:1024 format:heard block:^(AVAudioPCMBuffer* buffer, AVAudioTime*) {
+        static const bool trace = std::getenv("NESTVANE_MIC_TRACE") != nullptr;
+        if (trace && buffer.floatChannelData) {
+            uint64_t zeros = 0;
+            const float* input = buffer.floatChannelData[0];
+            for (AVAudioFrameCount i = 0; i < buffer.frameLength; ++i) zeros += input[i] == 0;
+            MicrophoneTapFrames += buffer.frameLength;
+            MicrophoneTapZeros += zeros;
+        }
         const AVAudioFrameCount room = AVAudioFrameCount(buffer.frameLength * asked.sampleRate / heard.sampleRate) + 64;
         AVAudioPCMBuffer* out = [[AVAudioPCMBuffer alloc] initWithPCMFormat:asked frameCapacity:room];
         __block BOOL given = NO;
@@ -865,6 +884,14 @@ static void FollowGuestMicrophone() {
             given = YES;
             return buffer;
         }];
+        if (trace && bits == 16 && out.frameLength) {
+            uint64_t zeros = 0;
+            const auto* samples = static_cast<const int16_t*>(out.audioBufferList->mBuffers[0].mData);
+            const size_t count = size_t(out.frameLength) * asked.channelCount;
+            for (size_t i = 0; i < count; ++i) zeros += samples[i] == 0;
+            MicrophoneConvertedFrames += count;
+            MicrophoneConvertedZeros += zeros;
+        }
         if (out.frameLength)
             nestvane::GuestMicrophone::host().write(static_cast<const uint8_t*>(out.audioBufferList->mBuffers[0].mData),
                                                     size_t(out.frameLength) * asked.streamDescription->mBytesPerFrame);

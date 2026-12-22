@@ -4114,6 +4114,13 @@ std::optional<uint64_t> ProbeLinux::soundIoctl(Machine& machine, bool nonblockin
             const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
             microphone.wanted = uint64_t(now);
             const uint64_t frames = std::min<uint64_t>(transfer[2], microphoneAvailable());
+            if (std::getenv("NESTVANE_MIC_TRACE")) {
+                ++microphone.tracedCaptureCalls;
+                microphone.tracedRequestedFrames += transfer[2];
+                microphone.tracedReturnedFrames += frames;
+                microphone.tracedShortCalls += frames < transfer[2];
+                microphone.tracedShortNonblocking += frames < transfer[2] && nonblocking;
+            }
             if (!frames && transfer[2]) {
                 if (nonblocking) return uint64_t(-11);
                 return std::nullopt;
