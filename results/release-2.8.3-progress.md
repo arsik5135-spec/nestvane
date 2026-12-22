@@ -1,6 +1,6 @@
 # 2.8.3 release verification
 
-Status: **release gates passed; ready for publication**.
+Status: **published** as [Nestvane 2.8.3](https://github.com/atomsprout/nestvane/releases/tag/v2.8.3).
 
 The candidate contains the VLC FUSE, `readv`, and timer fixes on `codex/vlc-fuse-ioctl`, plus static Fontconfig instances for VLC's native text renderer. The normal-mode iPhone 14 trial displayed a colored frame from the 20-second 512×960 H.264 test video. Details and the all-log diagnostic crash are in [vlc-fuse-ioctl-investigation.md](vlc-fuse-ioctl-investigation.md). Host validation passed before this version bump. Release requires repeat app checks, the exact signed IPA test, and the mandatory 11-start iPhone 14 boot comparison against 7452 ms.
 
@@ -11,3 +11,5 @@ The exact IPA **passed** `tools/boot-check.sh 00008110-001650202E81401E --record
 The exact IPA also passed `tools/regress-apps.sh`: **25/25** foreground checks across Settings and seven apps. Peak iOS physical footprint was **3.08 GB**, 1.24 GB below the limit. Nestvane ended zero apps; waiting-thread index errors, fatal signals, exceptions and ANRs were all zero. Full local output: `release-2.8.3-regress-apps.log`.
 
 The released VLC 3.7.2 APK played the colored test video in normal mode on the exact IPA, but two `SIGSEGV` events occurred during a separate `NESTVANE_LOG_ALL=1` diagnostic run. The release fixes the observed normal-mode font-scan stall and playback path; it does **not** claim the all-log diagnostic mode is stable. Historical reports in [#9](https://github.com/atomsprout/nestvane/issues/9) still lack exact reproductions, and the earlier one-off Aurora install interruption in [#11](https://github.com/atomsprout/nestvane/issues/11) has not been reproduced. These remain tracked rather than described as resolved.
+
+The pushed `v2.8.3` tag resolves to tested source commit `04a6da66a023a57838231f4020df383c7700ec3f`. GitHub reports a published release with all four intended assets; the remote IPA digest is `sha256:907580a90b5e5c68cef7841a1cd45efd1b327153ddbc8fd2400f64520956d350`, identical to the local package. The remote branch and tag targets were verified after publication.
