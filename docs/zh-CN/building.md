@@ -189,6 +189,8 @@ usage: build-native-code.py <output directory> <tree>... [--only <substring>]...
 - 面向 iOS 设备、只带 Metal 后端的 ANGLE 构建所用的 GN 参数 [`tools/angle-iphoneos.gn`](../../tools/angle-iphoneos.gn)；
 - 当时使用的版本和命令，记在 [`results/P2-network.md`](../../results/P2-network.md) 里（中文）。
 
+发版时重新编译 gfxstream，给 CMake 传入 `-DCMAKE_C_FLAGS="-ffile-prefix-map=$HOME=."`、`-DCMAKE_CXX_FLAGS="-ffile-prefix-map=$HOME=."` 和 `-DCMAKE_OBJCXX_FLAGS="-ffile-prefix-map=$HOME=."`。这样编译进日志字符串的源码路径不会泄露本机用户名；`package-ipa.sh` 会在打包前检查。渲染器构建前应按提交顺序应用所有 gfxstream 补丁。
+
 ## 第 8 步：构建 App 并嵌入渲染器
 
 打开 `nestvane.xcodeproj`，为真机构建 `nestvane-native` scheme，在 Xcode 里选择开发团队。

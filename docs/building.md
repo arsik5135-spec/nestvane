@@ -195,6 +195,8 @@ What the repository holds is:
 - the GN arguments for an ANGLE build for iOS devices with only the Metal backend, [`tools/angle-iphoneos.gn`](../tools/angle-iphoneos.gn);
 - the revisions and commands that were used, in [`results/P2-network.md`](../results/P2-network.md) (in Chinese).
 
+When rebuilding gfxstream for a release, pass `-DCMAKE_C_FLAGS="-ffile-prefix-map=$HOME=."`, `-DCMAKE_CXX_FLAGS="-ffile-prefix-map=$HOME=."`, and `-DCMAKE_OBJCXX_FLAGS="-ffile-prefix-map=$HOME=."` to CMake. This keeps the local user path out of compiled log strings; `package-ipa.sh` checks the app for those paths. Apply the gfxstream patches in their commit order before building the renderer.
+
 ## Step 8: build the app and embed the renderer
 
 Open `nestvane.xcodeproj` and build the `nestvane-native` scheme for a device, choosing a development team in Xcode.
