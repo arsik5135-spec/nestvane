@@ -7912,6 +7912,17 @@ int main() {
         }
 
         {
+            // VLC probes /dev/fuse for DVD controls while scanning shared storage. Unknown FUSE
+            // ioctls must fail as they do on Linux, so the scanner can try another access module.
+            ProbeLinux guest(1, 0);
+            put(firstPath, "/dev/fuse");
+            const auto fuse = invoke(guest, 56, {atCwd, firstPath, 2});
+            assert(fuse < 256);
+            assert(invoke(guest, 29, {fuse, 0x5390, base + 0x400}) == uint64_t(-25));
+            assert(invoke(guest, 57, {fuse}) == 0);
+        }
+
+        {
             // The sound card: a control device with no controls, and a playback device whose buffer is as
             // long as it tells the guest. It takes what there is room for, and from a caller that will
             // not wait it refuses the rest; nobody takes the sound here, so the clock plays it.

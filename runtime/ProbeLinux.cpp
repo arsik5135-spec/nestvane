@@ -14151,6 +14151,10 @@ bool ProbeLinux::syscall(Machine& machine) {
             }
             else if (descriptor->second.node == Node::loopControl || descriptor->second.node == Node::loopDevice)
                 x[0] = loopIoctl(machine, descriptor->second);
+            // Programs probing the device behind a FUSE mount can ask it for unrelated device
+            // controls (VLC asks /dev/fuse for DVD CSS authentication). The FUSE driver rejects
+            // those controls; only FUSE_DEV_IOC_CLONE above is meaningful here.
+            else if (descriptor->second.node == Node::fuse) x[0] = uint64_t(-25);
             // A file's or a directory's requests that this filesystem does not have, as on a Linux filesystem
             // without them: cloning a file's blocks (cp tries FICLONE before it copies) is EOPNOTSUPP, the
             // rest ENOTTY. Programs fall back on both.
