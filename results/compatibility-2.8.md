@@ -26,3 +26,7 @@
 从记录的上游 gfxstream 提交 `79c2174f` 重建完整补丁栈，在 YUV DMA 拒绝处分辨缓冲区格式。540×960 视频的逐帧日志为 `format=22`（YV21）、客体提供 777600 字节、旧校验要求 783360 字节。gfxstream 的 `getYUVOffsets()` 对 YV21 使用紧密排列的 Y、U、V 平面，仅 YV12 使用 16 字节对齐的行；旧校验误把 YV12 的长度用于 YV21。修复按 YV21/NV12/NV21 的紧密布局计算必需长度，YV12 保留填充长度校验。修订后的补丁在干净源码上与其余 12 个补丁依次应用成功，iPhoneOS `gfxstream_backend` 构建成功。
 
 重新签名并安装带修复后端的候选 App，在 iPhone 14 的 Fossify Gallery 中播放原先黑屏的 `nestvane-540x960-20s.mp4` 和 `nestvane-portrait-reencoded-20s.mp4`；第 7 秒截图均显示非黑画面，播放进度仍在前进。截图 `yuv-fixed-540-playing.png`、`yuv-fixed-720-playing.png` 留在忽略的检查目录。最终 IPA 仍需去掉临时解码诊断代码、重新打包并通过启动性能与应用回归，完成前不发布。
+
+Pixel 10 Pro 的系统 Files 打开同一份 25 KB 测试 APK 时，系统弹出“Open with”，选 Package Installer 后显示未知来源安装警告；因此 APK 文件本身及 Pixel 的文件管理器到安装器的传递路径可用。没有改变 Pixel 的持久安装权限，也没有在 iPhone 客体中复测“从 Android 文件管理器点击 APK”，后者仍在 #9 跟踪。
+
+用同一 `RecordActivity loop` 在 Pixel 10 Pro 上参考运行，也得到 48000 Hz、96000 帧，但 RMS 仅 8、估计音调 4251 Hz；iPhone 客体上此前为 RMS 21、649 Hz。两台设备都未从扬声器回录到足够强的 1 kHz 信号，因此这项测试设计不足以判断 Nestvane 是否产生杂音。保留麦克风音质条目，待有录音文件和可控音源时复测；没有改变设备系统音量。
