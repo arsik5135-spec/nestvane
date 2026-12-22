@@ -1,6 +1,6 @@
 # 2.8.7 release verification
 
-Status: **release checks passed; ready to publish**. Version 2.8.7 and tag `v2.8.7` contain no digit 4.
+Status: **published** at [v2.8.7](https://github.com/atomsprout/nestvane/releases/tag/v2.8.7). Version 2.8.7 and tag `v2.8.7` contain no digit 4. The public GitHub Release is neither draft nor prerelease. Its uploaded IPA is 1,484,947,668 bytes with SHA-256 `427b41885bda260f72b4b899bf824a51bbe936e0b746116c984bb96d5ccc4e51`, matching the exact locally tested package. The remote tag resolves to verified release commit `cd17b21`.
 
 This release fixes the confirmed iPhone 14 microphone defect in [#14](https://github.com/atomsprout/nestvane/issues/14). The published 2.8.6 IPA produced 54–56% exact-zero samples and roughly 50 silence gaps of at least 10 ms per five-second Android recording. The 2.8.7 RemoteIO capture candidate yielded no gaps of that length in repeated 48 kHz MIC and UNPROCESSED recordings, or in 48 kHz and 16 kHz playback-plus-recording tests. Evidence and limitations are in [iphone14-microphone-investigation.md](iphone14-microphone-investigation.md).
 
@@ -10,4 +10,4 @@ The microphone-fix diagnostic build passed `tools/regress-apps.sh`: 25/25 foregr
 
 The required iPhone 14 **11-start boot gate** passed on the installed extraction of this exact IPA. All 11 measurements were accepted with nominal thermal state. Starts 2–11 were 8200, 8175, 7896, 8473, 8293, 7860, 7839, 8444, 7423, and 7990 ms; the median was **8082 ms** versus the same-device **7452 ms** baseline (**+8.5%**, within the 10% threshold). `tools/boot-check.sh 00008110-001650202E81401E --record` left the baseline at 7452 ms because the candidate was slightly slower. Full local output: ignored `generated/aurora-evaluation/boot-2.8.7.log`.
 
-The historical compatibility reports in [#9](https://github.com/atomsprout/nestvane/issues/9) and original iOS host exit in [#11](https://github.com/atomsprout/nestvane/issues/11) have not been reproduced with a current exact input or cause log. They remain open and are not claimed fixed by this release.
+The confirmed microphone defect [#14](https://github.com/atomsprout/nestvane/issues/14) was linked to the release and closed as completed. The historical compatibility reports in [#9](https://github.com/atomsprout/nestvane/issues/9) and original iOS host exit in [#11](https://github.com/atomsprout/nestvane/issues/11) have not been reproduced with a current exact input or cause log. They remain open and are not claimed fixed by this release.
