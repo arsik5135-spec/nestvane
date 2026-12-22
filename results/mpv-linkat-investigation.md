@@ -1,0 +1,9 @@
+# mpv video black screen: `linkat` suspension
+
+On the published 2.8.1 IPA on iPhone 14 (iOS 17.3.1), install the [mpv-android 2026-09-17 arm64 release](https://github.com/mpv-android/mpv-android/releases/tag/2026-09-17), SHA-256 `0b0e0a534dd6b8d2b117f06952e0600064ad97702e48bff02543e3e32107803d`, and open `nestvane-512x960-20s.mp4` from Android's Movies folder through mpv's document tree. The 512×960, yuv420p H.264 video stayed entirely black after 3 and 9 seconds. Tapping the screen did not reveal playback controls. The Android log showed `system call 37 not implemented, PID 1133 suspended` after mpv initialized its OpenGL renderer and began opening the file. On arm64 Linux, syscall 37 is `linkat`.
+
+The guest-data database stores one path per inode and rejects duplicate inode records on load. Full hard-link semantics therefore require a data-format change. The focused fix returns `EOPNOTSUPP` for `linkat` so applications can use their own copy fallback instead of having their process suspended. It does not claim hard-link support.
+
+`tools/validate-host.sh` passed after the change when run with network access; the initial sandboxed run passed the kernel ABI and instruction checks but failed its DNS proxy checks because network access was unavailable. A signed Release candidate built and installed on the same iPhone 14. With the same mpv APK and video, the candidate showed a blue frame about 4 seconds after selection and a red frame about 10 seconds after selection. Its Android log had no mpv syscall-37 suspension, fatal exception, fatal signal or ANR. This confirms video playback advances for that test path. Other video apps and formats still need separate checks.
+
+Local ignored evidence: `generated/release-2.8.1-checks/mpv-video-3s.png`, `mpv-video-9s.png`, `mpv-playback-boot.txt`, `linkat-mpv-video-4s.png`, `linkat-mpv-video-10s.png`, `linkat-mpv-playback-boot.txt`, `linkat-validate-host-escalated.log`, and `linkat-xcodebuild.log`.

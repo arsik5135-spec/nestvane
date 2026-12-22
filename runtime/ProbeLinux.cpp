@@ -5594,6 +5594,11 @@ bool ProbeLinux::fileCall(Machine& machine) {
             }
             break;
         }
+        case 37: // linkat
+            // Guest data stores one path per inode and cannot persist hard links. Return the
+            // filesystem's unsupported-operation error so callers can copy instead of hanging.
+            x[0] = uint64_t(-95); // EOPNOTSUPP
+            break;
         case 38: case 276: // renameat / renameat2
             x[0] = renameFile(machine);
             break;
