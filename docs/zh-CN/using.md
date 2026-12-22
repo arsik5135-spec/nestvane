@@ -25,6 +25,8 @@ Android 应用是 APK 文件。下面任何一种都能装：
 
 系统是 AOSP，没有 Google 的应用。F-Droid 在 Android 第一次启动后自动装上，是普通应用，可以卸载。要用依赖 Google Play 服务的应用，在 Nestvane 的设置里打开 *Google services*：会带上 microG（它们的开源替代）和 Aurora Store（从 Google Play 装应用）。打开前 Nestvane 会说明这会把什么发给 Google；建议用不常用的 Google 账号，或者在 Aurora 里匿名登录。关掉后，下次启动时两样连数据一起移除。
 
+如果 Aurora 正等着 Android 的 **Install this app?** 确认框时 Nestvane 关闭，Android 会放弃这次安装会话。重启后 Aurora 可能一直显示 **Installing**，Cancel 和 Open 都不能点。打开 Aurora 顶部向下箭头的 **Downloads**，点 **⋮ → Force clear all**，再回到应用详情页重新点 **Install**。这会清掉 Aurora 的下载任务，包括其他尚在下载的应用，但不会删除已经装好的应用。已在 iPhone 14 的 Nestvane 2.8.5 上用 Aurora Store 4.8.4 和 VLC 3.7.2 验证。
+
 ## iOS 和 Android 之间传文件
 
 Android 的共享存储是 iOS“文件”App 里的一个文件夹：**我的 iPhone → Nestvane → Android**，里面就是 Android 的 `Download`、`Pictures`、`Movies` 等。从 iOS 放进去的文件几秒内在 Android 里出现；Android 应用存在这里的文件，iOS 也能打开。图片和视频在 Android 里用 Nestvane 带的小查看器打开。
