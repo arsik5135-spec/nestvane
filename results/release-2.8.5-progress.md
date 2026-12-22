@@ -1,6 +1,6 @@
 # 2.8.5 release verification
 
-Status: **candidate under test; not published**. Version 2.8.4 was skipped because version numbers cannot contain the digit 4.
+Status: **release checks passed**. Version 2.8.4 was skipped because version numbers cannot contain the digit 4.
 
 This candidate corrects the VLC clean-install font-cache stall found after 2.8.3. A pinned ARM Linux Fontconfig 2.13 builder generates a 241-face cache for the static fonts. The cache header uses the guest system directory's mtime of zero and the file uses the Android `aarch64.cache-7` name. In the signed diagnostic candidate, VLC 3.7.2 read the 389,304-byte cache, reported `Font cache built in 20ms, valid on disk: true`, opened the 20-second test video's player in 188 ms, and displayed a purple frame after the first-use tips were dismissed. The temporary trace was removed before this version. Full evidence is in [vlc-fuse-ioctl-investigation.md](vlc-fuse-ioctl-investigation.md). The cache-generation script produced the exact same bytes when repeated; host validation passed.
 
@@ -10,4 +10,8 @@ The exact IPA was unpacked, development-signed and installed on iPhone 14. A **f
 
 A second run with `NESTVANE_LOG_ALL=1` entered `VideoPlayerActivity` in 171 ms, reported playback state `PLAYING`, and displayed the blue frame (`vlc-2.8.5-logall-play-log.txt`, `vlc-2.8.5-logall-player.png`). No `SIGSEGV access error`, `Fatal signal`, or `FATAL EXCEPTION` appeared in that run's log. VLC was then uninstalled successfully (`uninstall-vlc-2.8.5.txt`) to restore the benchmark app set.
 
-The exact IPA passed the required iPhone 14 **11-start boot gate** with all thermal states nominal. Starts 2–11 had a 7,650 ms median versus the same-device 7,452 ms baseline (+2.7%, within the 10% threshold). `tools/boot-check.sh 00008110-001650202E81401E --record` left the baseline at 7,452 ms because the candidate was slightly slower. Full local output: `generated/release-2.8.2-checks/boot-2.8.5.log`. The 25-app-check regression remains pending.
+The exact IPA passed the required iPhone 14 **11-start boot gate** with all thermal states nominal. Starts 2–11 had a 7,650 ms median versus the same-device 7,452 ms baseline (+2.7%, within the 10% threshold). `tools/boot-check.sh 00008110-001650202E81401E --record` left the baseline at 7,452 ms because the candidate was slightly slower. Full local output: `generated/release-2.8.2-checks/boot-2.8.5.log`.
+
+The exact IPA also passed `tools/regress-apps.sh 00008110-001650202E81401E`: **25/25** expected foreground checks, 2.98 GB peak iOS footprint (1.35 GB below the limit), zero Nestvane-ended apps, zero waiting-thread index errors, and zero fatal signals, exceptions or ANRs. Full local output: `generated/release-2.8.2-checks/regress-apps-2.8.5.log`.
+
+The historical microphone crackle, flashing-line and HeeSay reports in #9 still lack reproducible inputs; the one-off Aurora install interruption in #11 has not recurred but its cause is unknown. This release does not claim those reports fixed. The original Aurora-path VLC guest crash in #13 has not been repeated on 2.8.5; the verified fix here is the official VLC APK's fresh-install first playback and the associated font-cache stall.
