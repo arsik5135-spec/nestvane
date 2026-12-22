@@ -104,6 +104,8 @@ for the app** gives that code the system it expects.
   next time it is opened it offers the report to share.
 - **Faster diagnostics** (2.8). Export Diagnostics keeps the host memory summary while skipping the expensive
   per-process memory walk by default; full detail remains available for debugging.
+- **Portrait video playback** (2.8). The renderer accepts packed YUV frames at widths such as 540 and 720 pixels;
+  those videos previously appeared black in Android players.
 - **Little work while nothing happens** (2.6). Left at the home screen, Nestvane's main loop wakes about 140 times
   a second on an iPhone 14, down from about 450.
 - **A tablet's layout on an iPad.** Android is laid out as on a tablet there, with a taskbar and two panes in Settings;
