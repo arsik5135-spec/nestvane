@@ -12,3 +12,9 @@
 上述三项在同一轮设备启动中执行；`generated/release-2.8-checks/media-boot-progress.txt` 和 `media-apk-result.txt`、`media-shell.txt` 是本机生成的原始记录，不纳入 Git。日志里没有这三项对应的 `Fatal signal` 或 `FATAL EXCEPTION`。
 
 按用户要求补充的可信 APK：F-Droid 官方提供的 [Material Files 1.7.5 (40)](https://f-droid.org/en/packages/me.zhanghai.android.files/) 与 [Fossify Gallery 1.14.3 (50)](https://f-droid.org/packages/org.fossify.gallery/)。下载后两份 ZIP 均通过 `unzip -tq`；SHA-256 分别为 `2fe900bf43d725b655008d438f5ca46d0da0f301e3784403b5b96c3fc2df6e8a`、`2d330eda61579d2ae499bc2accab6e4d6bb77de96d2877ff90e481fac96e1b76`。在正式开机门槛结束后安装并复测，避免改变与基线比较时的应用集合。
+
+## 正式 2.8 IPA 上的新复现（2026-12-21）
+
+在已通过启动门槛的正式 2.8 IPA 上，两份 F-Droid APK 经 iOS 安装入口分别以 `result 0` 安装，耗时 0.5、0.4 秒；Material Files 与 Gallery 均能启动。Pixel 10 Pro 上两份 APK 也可安装、启动。Gallery 在 iPhone 客体中只给了照片视频的读取权限，未授予其请求的“管理所有文件”权限。
+
+**视频播放黑屏已复现，2.8 暂不可发布。** Gallery 在 Movies 中显示 `nestvane-direct.mp4` 的蓝色缩略图；点击播放后屏幕主体为黑色。把同一文件无转码循环为 20 秒后，Gallery 仍显示蓝色缩略图，播放中的画面仍黑色。源文件为 720×1280、H.264 Constrained Baseline、YUV420p，`ffmpeg` 解出第 1 秒是非黑的紫色帧。宿主 `NESTVANE_DISPLAY_RATE=1` 在完整播放期间每秒报告约 29–31 个样本、同数的已生成与交付画面、0 个被解码器拒绝。因此已缩小到交付画面后的图像缓冲或显示链路；仍需定位修复，重建 IPA 后重新跑发布门槛。原始截图、MP4、`ffprobe` 输出与 `video-display-rate-complete.txt` 保留于忽略的 `generated/release-2.8-checks/`。
