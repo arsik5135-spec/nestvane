@@ -31,3 +31,17 @@ The Luanti package was uninstalled again; `pm list packages net.minetest.minetes
 ## Texture sub-upload diagnostic
 
 An isolated iPhone build inserted a `glGetError` check immediately after the host GLES translator's `glTexSubImage2D` dispatch, preserving any error for guest `glGetError` and logging its call parameters. Luanti reached the same [partially missing menu](luanti-texsub-diagnostic.png), but the captured [host console](luanti-texsub-diagnostic.log) has no `nestvane-diagnostic glTexSubImage2D error` line. The diagnostic marker was confirmed present in the installed framework binary. This narrows the investigation: the observed fault is not accompanied by an error from those texture sub-upload calls. It does not prove the uploaded pixel content is correct. The instrumentation was removed from the local gfxstream source and rebuilt, and the exact previously verified 2.8.7 app was reinstalled. `pm list packages net.minetest.minetest` returned no entry after uninstall; the APK copy was removed from iOS Documents.
+
+## Minetest version boundary on iPhone 14
+
+Official GitHub release APKs on the same exact 2.8.7 app and iPhone 14:
+
+| Guest APK | SHA-256 | Install | Menu result |
+| --- | --- | --- | --- |
+| Minetest 5.8.0 `arm64-v8a` | `7eea10af16e8f5f78ac2ef493091d1cb17c1eec5c98cbac39daf4b9f979fe3e3` | result 0, 0.6 s | [Text, tabs, and panel complete](minetest-5.8.0-iphone14.png) |
+| Minetest 5.9.0 `arm64-v8a` | `4908c202c0c1e3f21a0cdee2f6e7460684e1def0a4dffe04236ff090a9dd41f0` | result 0, 0.7 s | [Tabs, body text, and panel partly missing](minetest-5.9.0-iphone14.png); still present ten seconds later |
+| Luanti 5.18.1 | `6244e68e0d40caec7864b852aea1a15b8b43d650a6ea21d2e76b925b4d89dfac` | result 0, 0.9 s | Partial missing text and panel, as above |
+
+The APKs are the official assets from [Minetest 5.8.0](https://github.com/luanti-org/luanti/releases/tag/5.8.0) and [Minetest 5.9.0](https://github.com/luanti-org/luanti/releases/tag/5.9.0). The install records are `generated/issue15-apks/minetest-5.8.0-apk-result.txt` and `minetest-5.9.0-apk-result.txt`. This reproduces the 5.8-to-5.9 affected boundary reported in [Luanti #15447](https://github.com/luanti-org/luanti/issues/15447) on this graphics stack. Both asset archives contain the same `Renderer2D.vsh` and `Renderer2D.fsh`, so the release boundary is not explained by a change to those two shader source files. Other renderer state or geometry paths may differ. The result does not establish that the upstream issue and this issue have identical causes.
+
+The 5.8.0 and 5.9.0 packages were each uninstalled after capture, and both APK copies were deleted from iOS Documents. Final `pm list packages net.minetest.minetest` returned no entry (`generated/issue15-apks/shell-5.9-cleanup.txt`).
