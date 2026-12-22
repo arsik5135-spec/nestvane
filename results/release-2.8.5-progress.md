@@ -1,6 +1,6 @@
 # 2.8.5 release verification
 
-Status: **release checks passed**. Version 2.8.4 was skipped because version numbers cannot contain the digit 4.
+Status: **published** at [v2.8.5](https://github.com/atomsprout/nestvane/releases/tag/v2.8.5). Version 2.8.4 was skipped because version numbers cannot contain the digit 4. GitHub reports the uploaded IPA's SHA-256 as `2d8f89252235b5e4a42e2c30e512a1d83dd37931f4b6adbf18a823c66657e7e4`, matching the tested package; the release is neither draft nor prerelease.
 
 This candidate corrects the VLC clean-install font-cache stall found after 2.8.3. A pinned ARM Linux Fontconfig 2.13 builder generates a 241-face cache for the static fonts. The cache header uses the guest system directory's mtime of zero and the file uses the Android `aarch64.cache-7` name. In the signed diagnostic candidate, VLC 3.7.2 read the 389,304-byte cache, reported `Font cache built in 20ms, valid on disk: true`, opened the 20-second test video's player in 188 ms, and displayed a purple frame after the first-use tips were dismissed. The temporary trace was removed before this version. Full evidence is in [vlc-fuse-ioctl-investigation.md](vlc-fuse-ioctl-investigation.md). The cache-generation script produced the exact same bytes when repeated; host validation passed.
 
