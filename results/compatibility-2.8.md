@@ -18,3 +18,5 @@
 在已通过启动门槛的正式 2.8 IPA 上，两份 F-Droid APK 经 iOS 安装入口分别以 `result 0` 安装，耗时 0.5、0.4 秒；Material Files 与 Gallery 均能启动。Pixel 10 Pro 上两份 APK 也可安装、启动。Gallery 在 iPhone 客体中只给了照片视频的读取权限，未授予其请求的“管理所有文件”权限。
 
 **视频播放黑屏已复现，2.8 暂不可发布。** Gallery 在 Movies 中显示 `nestvane-direct.mp4` 的蓝色缩略图；点击播放后屏幕主体为黑色。把同一文件无转码循环为 20 秒后，Gallery 仍显示蓝色缩略图，播放中的画面仍黑色。源文件为 720×1280、H.264 Constrained Baseline、YUV420p，`ffmpeg` 解出第 1 秒是非黑的紫色帧。宿主 `NESTVANE_DISPLAY_RATE=1` 在完整播放期间每秒报告约 29–31 个样本、同数的已生成与交付画面、0 个被解码器拒绝。因此已缩小到交付画面后的图像缓冲或显示链路；仍需定位修复，重建 IPA 后重新跑发布门槛。原始截图、MP4、`ffprobe` 输出与 `video-display-rate-complete.txt` 保留于忽略的 `generated/release-2.8-checks/`。
+
+继续用相同紫色测试帧做 20 秒对照：1280×720 横屏正常；重新编码的 720×1280 仍黑；540×960 仍黑；512×960 正常。因此问题跟画面宽度的缓冲区对齐有关，并非仅是横竖屏、原始录像码流或解码失败。临时诊断构建进一步确认 VideoToolbox 交付双平面的 NV12（`420v`）非黑像素；黑屏发生在其后的图形路径。`tools/patches/gfxstream-yuv-buffers.patch` 的 YUV DMA 大小校验按 16 字节对齐亮度行，再把色度半行按 16 字节对齐；对 512 和 1280 宽此计算等于实际 4:2:0 大小，对 540 和 720 宽则要求额外字节。待核实客体真实步长以及 gfxstream 读取方式后修正，不能简单删掉边界校验。截图为 `iphone-landscape-play.png`、`iphone-portrait-reencoded-play.png`、`iphone-540-play.png`、`iphone-512-play.png`，均在上述忽略目录中。
