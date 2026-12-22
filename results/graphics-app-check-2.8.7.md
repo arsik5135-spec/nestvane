@@ -58,3 +58,7 @@ The same iPhone 14 reproduced the missing UI on the published 2.8.7 renderer abo
 | `glFlush` only after the client-array emulation branch of `glDrawElements` | [Luanti 5.18.1](luanti-5.18.1-client-index-flush-iphone14.png) complete in two captures |
 
 This supports a synchronization problem on the emulated indexed-draw path. The tracked [candidate gfxstream patch](../tools/patches/gfxstream-client-index-flush.patch) applies only on Apple hosts and only after that branch. It passed a reverse application check against the tested gfxstream tree and compiled for iPhoneOS. The screenshots are diagnostic evidence, not a release gate: Minetest 5.9.0, other apps, runtime performance, and the iPhone boot baseline still need checks on the final candidate.
+
+The narrowly scoped client-index flush also restored the full [Minetest 5.9.0 menu](minetest-5.9.0-client-index-flush-iphone14.png), including tabs, both body paragraphs, and the translucent panel, in captures separated by ten seconds. This checks both sides of the version boundary with the same candidate implementation. The candidate still needs a release-package build, broader regression, and boot-performance gate before #15 can be closed.
+
+The same narrowly scoped candidate also restored [Minetest 5.9.0](minetest-5.9.0-client-index-flush-iphone14.png): its tabs, body text, and panel remained complete in captures ten seconds apart. This checks both affected versions with the client-index flush. Release-package regression and startup performance remain separate gates.
