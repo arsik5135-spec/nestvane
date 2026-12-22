@@ -45,3 +45,16 @@ Official GitHub release APKs on the same exact 2.8.7 app and iPhone 14:
 The APKs are the official assets from [Minetest 5.8.0](https://github.com/luanti-org/luanti/releases/tag/5.8.0) and [Minetest 5.9.0](https://github.com/luanti-org/luanti/releases/tag/5.9.0). The install records are `generated/issue15-apks/minetest-5.8.0-apk-result.txt` and `minetest-5.9.0-apk-result.txt`. This reproduces the 5.8-to-5.9 affected boundary reported in [Luanti #15447](https://github.com/luanti-org/luanti/issues/15447) on this graphics stack. Both asset archives contain the same `Renderer2D.vsh` and `Renderer2D.fsh`, so the release boundary is not explained by a change to those two shader source files. Other renderer state or geometry paths may differ. The result does not establish that the upstream issue and this issue have identical causes.
 
 The 5.8.0 and 5.9.0 packages were each uninstalled after capture, and both APK copies were deleted from iOS Documents. Final `pm list packages net.minetest.minetest` returned no entry (`generated/issue15-apks/shell-5.9-cleanup.txt`).
+
+## Indexed-draw synchronization candidate
+
+The same iPhone 14 reproduced the missing UI on the published 2.8.7 renderer above. Isolated builds changed only the host GLES translator's draw completion behavior:
+
+| Diagnostic change | Observed menu |
+| --- | --- |
+| `glFinish` after every `glDrawArrays` and `glDrawElements` | [Minetest 5.9.0](minetest-5.9.0-drawfinish-iphone14.png) and [Luanti 5.18.1](luanti-5.18.1-drawfinish-iphone14.png) complete |
+| `glFlush` after both draw functions | [Luanti 5.18.1](luanti-5.18.1-drawflush-iphone14.png) complete |
+| `glFlush` after `glDrawElements` only | [Luanti 5.18.1](luanti-5.18.1-elementflush-iphone14.png) complete |
+| `glFlush` only after the client-array emulation branch of `glDrawElements` | [Luanti 5.18.1](luanti-5.18.1-client-index-flush-iphone14.png) complete in two captures |
+
+This supports a synchronization problem on the emulated indexed-draw path. The tracked [candidate gfxstream patch](../tools/patches/gfxstream-client-index-flush.patch) applies only on Apple hosts and only after that branch. It passed a reverse application check against the tested gfxstream tree and compiled for iPhoneOS. The screenshots are diagnostic evidence, not a release gate: Minetest 5.9.0, other apps, runtime performance, and the iPhone boot baseline still need checks on the final candidate.
