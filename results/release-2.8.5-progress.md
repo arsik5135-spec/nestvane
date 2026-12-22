@@ -1,0 +1,7 @@
+# 2.8.5 release verification
+
+Status: **candidate under test; not published**. Version 2.8.4 was skipped because version numbers cannot contain the digit 4.
+
+This candidate corrects the VLC clean-install font-cache stall found after 2.8.3. A pinned ARM Linux Fontconfig 2.13 builder generates a 241-face cache for the static fonts. The cache header uses the guest system directory's mtime of zero and the file uses the Android `aarch64.cache-7` name. In the signed diagnostic candidate, VLC 3.7.2 read the 389,304-byte cache, reported `Font cache built in 20ms, valid on disk: true`, opened the 20-second test video's player in 188 ms, and displayed a purple frame after the first-use tips were dismissed. The temporary trace was removed before this version. Full evidence is in [vlc-fuse-ioctl-investigation.md](vlc-fuse-ioctl-investigation.md). The cache-generation script produced the exact same bytes when repeated; host validation passed. An exact-IPA fresh-install test, app regression and iPhone 14 11-start boot gate are still required.
+
+Version 2.8.5, build 59, passed the signed Xcode Release build. The unsigned `generated/release/Nestvane-2.8.5.ipa` passed `unzip -tq`, is about 1.48 GB, and has SHA-256 `2d8f89252235b5e4a42e2c30e512a1d83dd37931f4b6adbf18a823c66657e7e4`. Its bundled Fontconfig cache has SHA-256 `2e9b870c56d7e3468a686abee709ef031852a0dcfc4f427af9b20c6e6da94ba9`, identical to the successful diagnostic candidate. Local logs are under ignored `generated/release-2.8.2-checks/`.
