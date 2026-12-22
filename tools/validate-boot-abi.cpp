@@ -1978,6 +1978,14 @@ int main() {
         assert(call(231) == 0);
         assert(call(448, {uint64_t(-1), 0}) == uint64_t(-9));  // process_mrelease without a process
         assert(call(424, {0, 9, 0, 0}) == uint64_t(-38));      // pidfd_send_signal: not here
+        // Android's lmkd uses SIGEV_THREAD_ID; an unsupported notification used to suspend it.
+        std::array<uint32_t, 5> event{0, 0, 35, 4, uint32_t(call(178))};
+        assert(machine.write(base + 0x400, {reinterpret_cast<const uint8_t*>(event.data()), sizeof(event)}));
+        assert(call(107, {1, base + 0x400, base + 0x500}) == 0);
+        assert(call(111, {0}) == 0);
+        event[4] = UINT32_MAX;
+        assert(machine.write(base + 0x400, {reinterpret_cast<const uint8_t*>(event.data()), sizeof(event)}));
+        assert(call(107, {1, base + 0x400, base + 0x500}) == uint64_t(-22));
         std::puts("lmkd's system calls: ok");
     }
     {

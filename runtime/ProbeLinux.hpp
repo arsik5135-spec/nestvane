@@ -1360,10 +1360,10 @@ private:
         // next, and how long after that again.
         std::optional<std::chrono::steady_clock::time_point> alarmAt;
         std::chrono::microseconds alarmEvery{};
-        // POSIX timers (timer_create) that send a signal to the process: what it is, the value it carries,
-        // when it goes off next and how often after that.
+        // POSIX timers (timer_create): their signal, optional target thread, value, and schedule.
         struct PosixTimer {
             uint32_t signal = 14, clock = 0;
+            uint32_t targetTid = 0;
             uint64_t value = 0;
             std::optional<std::chrono::steady_clock::time_point> at;
             std::chrono::nanoseconds every{};

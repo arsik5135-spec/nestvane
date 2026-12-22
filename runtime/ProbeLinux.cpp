@@ -11489,7 +11489,8 @@ void ProbeLinux::fireAlarms(std::chrono::steady_clock::time_point now,
             }
             for (auto& [tid, thread] : threads) {
                 if (thread.process.get() != process || thread.wait == Wait::exited || thread.wait == Wait::native ||
-                    (thread.signalMask & (1ULL << (signal - 1)))) continue;
+                    (timer.targetTid && tid != timer.targetTid) ||
+                    (!timer.targetTid && (thread.signalMask & (1ULL << (signal - 1))))) continue;
                 if (!thread.pendingSignals.contains(signal)) {
                     SignalWords info{};
                     info[0] = signal;
@@ -14758,17 +14759,21 @@ bool ProbeLinux::syscall(Machine& machine) {
             using namespace std::chrono;
             auto& process = *current->process;
             if (number == 107) {
-                // A timer that signals the process (SIGEV_SIGNAL, or no sigevent: SIGALRM) or does nothing
-                // (SIGEV_NONE). One for a chosen thread (SIGEV_THREAD_ID, Android's lmkd asks so) is not
-                // done: the caller waits, as it did before there were any.
+                // A timer can signal the process, a chosen thread (SIGEV_THREAD_ID), or nobody.
                 if (x[0] > 11) { x[0] = invalid; break; }
                 Process::PosixTimer timer;
                 if (x[1]) {
-                    std::array<uint32_t, 4> event{};  // sigev_value (8 bytes), sigev_signo, sigev_notify
+                    std::array<uint32_t, 5> event{};  // sigev_value, sigev_signo, sigev_notify, sigev_notify_thread_id
                     if (!machine.readInto(x[1], {reinterpret_cast<uint8_t*>(event.data()), sizeof(event)})) { x[0] = uint64_t(-14); break; }
                     const uint32_t notify = event[3];
-                    if (notify != 0 && notify != 1) return false;
-                    if (notify == 0 && (event[2] == 0 || event[2] > 64)) { x[0] = invalid; break; }
+                    if (notify != 0 && notify != 1 && notify != 4) return false;
+                    if (notify != 1 && (event[2] == 0 || event[2] > 64)) { x[0] = invalid; break; }
+                    if (notify == 4) {
+                        const auto target = threads.find(event[4]);
+                        if (target == threads.end() || target->second.process != current->process ||
+                            target->second.wait == Wait::exited) { x[0] = invalid; break; }
+                        timer.targetTid = event[4];
+                    }
                     timer.signal = notify == 1 ? 0 : event[2];
                     timer.value = uint64_t(event[0]) | uint64_t(event[1]) << 32;
                 }
