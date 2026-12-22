@@ -15,7 +15,17 @@ fi
 # it update the apps it installed without asking.
 /system/bin/cmd appops set org.fdroid.fdroid REQUEST_INSTALL_PACKAGES allow
 # microG and Aurora Store are only there when the person has turned on Google services in the app's
-# settings, after being told what that sends to Google (the runtime leaves them out otherwise).
+# settings, after being told what that sends to Google (the runtime leaves their system APKs out otherwise).
+# An update to one of those system apps lives in /data/app. Android keeps that update installed when
+# its original system APK disappears, so remove the update too when the setting is off. Check the
+# package path first: a missing package needs no uninstall, and the F-Droid app is not affected.
+if [ ! -e /product/app/MicroGServices/MicroGServices.apk ]; then
+    for package in com.google.android.gms com.android.vending com.aurora.store; do
+        case "$(/system/bin/cmd package path "$package" 2>/dev/null)" in
+            package:/data/app/*) /system/bin/cmd package uninstall "$package" ;;
+        esac
+    done
+fi
 # microG's two apps stand in for Google's, whose signatures they show only with this permission.
 if /system/bin/cmd package path com.google.android.gms > /dev/null 2>&1; then
     for package in com.google.android.gms com.android.vending; do
