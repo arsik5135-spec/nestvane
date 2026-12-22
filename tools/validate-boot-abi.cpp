@@ -7898,7 +7898,13 @@ int main() {
                 assert(invoke(guest, 56, {atCwd, firstPath, 0}) == uint64_t(-2));
                 guest.rescanShared();
                 auto file = invoke(guest, 56, {atCwd, firstPath, 0});
-                assert(file < 256 && invoke(guest, 63, {file, payload, 8}) == 4 && invoke(guest, 57, {file}) == 0);
+                assert(file < 256);
+                assert(machine.store64(payload + 0x40, payload) && machine.store64(payload + 0x48, 2));
+                assert(machine.store64(payload + 0x50, payload + 2) && machine.store64(payload + 0x58, 2));
+                assert(invoke(guest, 65, {file, payload + 0x40, 2}) == 4);
+                std::array<uint8_t, 4> readBack{};
+                assert(machine.readInto(payload, readBack) && std::string(readBack.begin(), readBack.end()) == "live");
+                assert(invoke(guest, 57, {file}) == 0);
                 file = invoke(guest, 56, {atCwd, secondPath, 0});
                 assert(file < 256 && invoke(guest, 63, {file, payload, 8}) == 1 && invoke(guest, 57, {file}) == 0);
                 fs::remove(hostRoot / "Notes/live.txt");
@@ -7919,6 +7925,8 @@ int main() {
             const auto fuse = invoke(guest, 56, {atCwd, firstPath, 2});
             assert(fuse < 256);
             assert(invoke(guest, 29, {fuse, 0x5390, base + 0x400}) == uint64_t(-25));
+            assert(invoke(guest, 63, {fuse, base + 0x400, 64}) == uint64_t(-1));
+            assert(invoke(guest, 64, {fuse, base + 0x400, 64}) == uint64_t(-1));
             assert(invoke(guest, 57, {fuse}) == 0);
         }
 

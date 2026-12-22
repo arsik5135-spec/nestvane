@@ -6095,6 +6095,7 @@ bool ProbeLinux::fileCall(Machine& machine) {
         }
         case 76: { // splice, which the FUSE daemon reads its device with: there is never a second request.
             if (descriptor == descriptors().end() || !descriptor->second.fuse) return false;
+            if (!descriptor->second.fuse->mounted) { x[0] = uint64_t(-1); break; }
             if (descriptor->second.fuse->unmounted) { x[0] = uint64_t(-19); break; }
             if (descriptor->second.fuse->requests.empty()) return waitForEvents();
             x[0] = invalid;
@@ -6139,6 +6140,43 @@ bool ProbeLinux::fileCall(Machine& machine) {
             x[0] = !x[2] || machine.store64(x[2], position + count) ? count : uint64_t(-14);
             break;
         }
+        case 65: { // readv, used by media scanners for regular files
+            if (descriptor == descriptors().end() || descriptor->second.pathOnly() ||
+                (descriptor->second.flags & 3) == 1) { x[0] = uint64_t(-9); break; }
+            if (x[2] > 64) { x[0] = invalid; break; }
+            auto& fd = descriptor->second;
+            if (fd.node != Node::regular && fd.node != Node::loopDevice && !fd.temporary) return false;
+            auto bytes = fd.contents();
+            if (fd.node == Node::loopDevice) {
+                bytes = loopDevices.at(fd.path).bytes;
+                if (bytes.empty()) { x[0] = uint64_t(-6); break; }
+            }
+            if (fd.temporary) bytes = std::span<const uint8_t>(fd.temporary->storage->pages).first(fd.temporary->storage->size);
+            if (fd.snapshot) bytes = {reinterpret_cast<const uint8_t*>(fd.snapshot->data()), fd.snapshot->size()};
+            uint64_t read = 0;
+            uint64_t result = 0;
+            for (uint64_t i = 0; i < x[2]; ++i) {
+                std::array<uint64_t, 2> iov{};
+                const auto address = x[1] + i * sizeof(iov);
+                if (address < x[1] || !machine.readInto(address, {reinterpret_cast<uint8_t*>(iov.data()), sizeof(iov)})) {
+                    result = uint64_t(-14);
+                    break;
+                }
+                if (iov[1] > uint64_t(INT64_MAX) - read) { result = invalid; break; }
+                if (!iov[1]) continue;
+                const auto offset = *fd.offset;
+                if (offset > INT64_MAX) { result = invalid; break; }
+                if (offset >= bytes.size()) break;
+                const auto size = std::min<uint64_t>(iov[1], bytes.size() - offset);
+                if (!machine.write(iov[0], bytes.subspan(offset, size))) { result = uint64_t(-14); break; }
+                *fd.offset += size;
+                read += size;
+                if (size < iov[1]) break;
+            }
+            if (read && (fd.node == Node::regular || fd.temporary)) fileEvent(fd.path, fileAccessed);
+            x[0] = read ? read : result;
+            break;
+        }
         case 63: case 67: { // read, pread64
             if (descriptor == descriptors().end() || descriptor->second.pathOnly()) { x[0] = uint64_t(-9); break; }
             auto& fd = descriptor->second;
@@ -6147,6 +6185,7 @@ bool ProbeLinux::fileCall(Machine& machine) {
             if (fd.fuse) {
                 auto& requests = fd.fuse->requests;
                 if (x[8] == 67) { x[0] = uint64_t(-29); break; }
+                if (!fd.fuse->mounted) { x[0] = uint64_t(-1); break; }
                 if (fd.fuse->unmounted) { x[0] = uint64_t(-19); break; }
                 if (requests.empty()) {
                     if (!(fd.effectiveFlags() & 0x800)) return waitForEvents();
@@ -7274,7 +7313,10 @@ uint64_t ProbeLinux::writeDescriptor(Machine& machine, const Descriptor& fd, uin
         return size;
     }
     if (fd.node == Node::pressure) return size <= 256 ? size : invalid;  // a trigger: accepted, never fires
-    if (fd.fuse) return size;  // the daemon's answer to the one request it gets
+    if (fd.fuse) {
+        if (!fd.fuse->mounted) return uint64_t(-1);
+        return fd.fuse->unmounted ? uint64_t(-19) : size;  // the daemon's answer to the one request it gets
+    }
     if (fd.node == Node::kernelSetting) {
         if (userId() != 0) return uint64_t(-1);
         if (*fd.offset || !size || size > (isInterfaceSetting(fd.path) ? 128u : 16u)) return invalid;
