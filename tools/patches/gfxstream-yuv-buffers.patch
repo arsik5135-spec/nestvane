@@ -1,6 +1,6 @@
 --- a/host/frame_buffer.cpp
 +++ b/host/frame_buffer.cpp
-@@ -2675,20 +2675,33 @@
+@@ -2675,20 +2675,46 @@
      if (!pixels || x < 0 || y < 0 || width <= 0 || height <= 0) return false;
      const auto format = GetGfxstreamFormat(m_features, pixelsFormat, pixelsType);
      if (!format) return false;
@@ -20,15 +20,28 @@
 +        // A YUV buffer is laid out by its own format, whatever GL format the guest names, and is written whole.
 +        if (readback || x || y || uint32_t(width) != colorBuffer->getWidth() ||
 +            uint32_t(height) != colorBuffer->getHeight()) return false;
-+        // Goldfish YV21 uses packed Y, U and V planes. YV12 alone pads both Y and chroma rows.
-+        // Using YV12's padded size for YV21 rejects valid decoded video at widths such as 540 and 720.
++        // 4:2:0 plane dimensions must be integral. The GL converter uses half-width and half-height planes.
++        if ((width | height) & 1) return false;
++        // Goldfish YV21 uses packed planes. YV12 alone pads Y and chroma rows.
++        // Using YV12's size for YV21 rejects valid decoded video at widths such as 540 and 720.
 +        const auto yuvFormat = colorBuffer->getFormat();
 +        const uint64_t row = (uint64_t(width) + 15) & ~uint64_t(15);
 +        const uint64_t halfRow = (row / 2 + 15) & ~uint64_t(15);
-+        uint64_t required = row * height + 2 * halfRow * ((uint64_t(height) + 1) / 2);
-+        if (yuvFormat == GfxstreamFormat::YV21 || yuvFormat == GfxstreamFormat::NV12 ||
-+            yuvFormat == GfxstreamFormat::NV21) {
-+            required = uint64_t(width) * height + 2 * uint64_t(width / 2) * (height / 2);
++        uint64_t required = 0;
++        switch (yuvFormat) {
++            case GfxstreamFormat::YV12:
++                required = row * height + 2 * halfRow * (height / 2);
++                break;
++            case GfxstreamFormat::YV21:
++            case GfxstreamFormat::NV12:
++            case GfxstreamFormat::NV21:
++                required = uint64_t(width) * height * 3 / 2;
++                break;
++            case GfxstreamFormat::P010:
++                required = uint64_t(width) * height * 3;
++                break;
++            default:
++                return false;  // P210 has no plane layout in this GL converter.
 +        }
 +        if (required > pixelsSize) return false;
          return colorBuffer->updateFromBytes(x, y, width, height, *format, pixels);
