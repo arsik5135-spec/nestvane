@@ -19,4 +19,5 @@ mkdir -p generated/native-app
 cp -cR "$root" generated/native-app/android17-init-root
 # Install tools/requirements-fontconfig.txt before staging a release root.
 python3 tools/prepare-fontconfig.py generated/native-app/android17-init-root
+tools/prepare-fontconfig-cache.sh generated/native-app/android17-init-root
 xcodegen generate --spec project.yml

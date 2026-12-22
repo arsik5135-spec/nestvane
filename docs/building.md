@@ -16,6 +16,7 @@ There is no single command that performs the whole build, and no continuous inte
 | [XcodeGen](https://github.com/yonaskolb/XcodeGen) | Generating `nestvane.xcodeproj` from [`project.yml`](../project.yml). |
 | LLD (`ld.lld` on the `PATH`) | Linking the small guest test programs under [`fixtures/`](../fixtures). |
 | Python 3 | The build scripts. |
+| Python 3 with `fonttools` from [`tools/requirements-fontconfig.txt`](../tools/requirements-fontconfig.txt), and Docker with Linux arm64 support | Staging static fallback fonts and generating VLC's Fontconfig 2.13 cache. Install with `python3 -m pip install -r tools/requirements-fontconfig.txt` before step 6. |
 | The Android SDK build tools (`aapt2`, `zipalign`, `apksigner`, `d8`) | Building the resource overlays and test apps. |
 | The Android SDK emulator and `adb` | The reference emulator. |
 | A Linux build machine with an AOSP `android-17.0.0_r1` checkout — **not in the repository** | Building Android with reserved registers. The record used a 32-core cloud machine running Ubuntu 24.04. |
@@ -169,7 +170,8 @@ usage: prepare-ios-native.sh <guest root> [<tree with unpacked APEXes>...]
 3. puts Android System WebView into the guest root ([`tools/add-webview.sh`](../tools/add-webview.sh)): AOSP's prebuilt package, fetched from AOSP and checked against its digest, its library taken out of it, and its license notices written to `generated/webview/NOTICE-WEBVIEW.html`;
 4. translates every ELF file of the guest root for iOS devices, and WebView's library for the address the runtime gives it (`--extra`);
 5. copies the guest root to `generated/native-app/android17-init-root`, where the app project picks it up as a resource;
-6. runs `xcodegen generate --spec project.yml`.
+6. makes static instances of Android's variable fonts and builds an arm64 Fontconfig 2.13 cache in a pinned Linux container ([`tools/prepare-fontconfig-cache.sh`](../tools/prepare-fontconfig-cache.sh));
+7. runs `xcodegen generate --spec project.yml`.
 
 The translation in item 3 is [`tools/build-native-code.py`](../tools/build-native-code.py):
 

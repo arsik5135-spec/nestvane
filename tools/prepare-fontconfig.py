@@ -40,7 +40,7 @@ def prepare(root: Path) -> None:
     config.parent.mkdir(parents=True, exist_ok=True)
     config.write_text('<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n'
                       '<fontconfig><dir>/system/fontconfig-static</dir>'
-                      '<cachedir prefix="xdg">fontconfig</cachedir></fontconfig>\n')
+                      '<cachedir>/system/var/cache/fontconfig</cachedir></fontconfig>\n')
     print(f"Fontconfig: staged {len(list(target.iterdir()))} fonts, converted {converted} variable fonts")
 
 
