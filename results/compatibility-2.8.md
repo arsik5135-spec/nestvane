@@ -32,3 +32,9 @@ Pixel 10 Pro 的系统 Files 打开同一份 25 KB 测试 APK 时，系统弹出
 补丁复核还发现旧长度守卫对每样本 16 位的 P010 只要求 8 位 4:2:0 的长度，可能把不足的 DMA 输入交给转换器。发版候选因此重新修改为按 YV12、紧密排列的 8 位格式及 P010 分别计算必需字节数；拒绝奇数宽高以及转换器尚无平面布局实现的 P210。此前 7446 毫秒的启动通过结果属于修改前候选，最终 IPA 需要重新打包、重新验证。
 
 用同一 `RecordActivity loop` 在 Pixel 10 Pro 上参考运行，也得到 48000 Hz、96000 帧，但 RMS 仅 8、估计音调 4251 Hz；iPhone 客体上此前为 RMS 21、649 Hz。两台设备都未从扬声器回录到足够强的 1 kHz 信号，因此这项测试设计不足以判断 Nestvane 是否产生杂音。保留麦克风音质条目，待有录音文件和可控音源时复测；没有改变设备系统音量。
+
+## 最终 2.8 IPA 复核（2026-12-21）
+
+最终无签名 IPA 的 SHA-256 为 `689a3e4c3e32e7fa9fc0b295c0124a43f259dc9da9d309341e8747a0355422f2`。从该 IPA 解包、签名并装到 iPhone 14 后，11 次启动检查通过，应用回归 25/25。再通过应用可见的“Install APK”入口安装官方 F-Droid Gallery 1.14.3，并只授予照片和视频读取权限。Gallery 的 Movies 文件夹里，原先黑屏的 `nestvane-540x960-20s.mp4` 在播放 00:12 时显示紫色画面，`nestvane-portrait-reencoded-20s.mp4`（720×1280）在 00:16 时显示红色画面，播放进度均继续前进。原始设备截图留在忽略目录 `generated/release-2.8-checks/final3-540-playing.png` 和 `final3-720-playing.png`。
+
+在同一最终 IPA 上，把项目的 25 KB `nestvane-media-test.apk` 放到 Android Downloads，使用 Android 自带 Files 点开。安装器先显示一次性未知应用警告，选择 Continue 后直接出现 `AAA Media Test` 的 Update 对话框；选择 Update，约 6 秒后显示 **App updated**。这一具体路径未停在“Preparing app”；截图 `final3-apk-tap.png`、`final3-apk-continue.png`、`final3-apk-done.png` 留在上述忽略目录。旧报告所用的文件管理器、APK 与版本仍未知，因此 #9 的通用兼容性跟踪继续开放。
