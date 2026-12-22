@@ -31,12 +31,15 @@ The system is AOSP, without Google's apps. F-Droid is installed after Android's 
 apps from Google Play. Nestvane tells you first what that sends to Google; use a Google account you do not rely on, or
 sign in to Aurora Store anonymously. Turned off, both leave Android with their data at its next start.
 
-If Nestvane closes while Aurora Store is waiting for Android's **Install this app?** confirmation, Android abandons
-that install session. After restarting, Aurora may still show **Installing** with disabled Cancel and Open buttons.
-In Aurora Store, open **Downloads** (the down-arrow at the top), use **⋮ → Force clear all**, then return to the
-app page and tap **Install** again. This removes Aurora's stale download entry; it does not remove an app that has
-already installed, but clears other Aurora download entries too. Tested with Aurora Store 4.8.4 and VLC 3.7.2 on
-iPhone 14 with Nestvane 2.8.5.
+If you cancel Android's **Install this app?** confirmation, Aurora Store may keep showing **Installing** with disabled
+Cancel and Open buttons. Open Aurora's **Downloads** (the down-arrow at the top). If the entry says **Completed**,
+tap it and choose **Install** to reopen Android's confirmation. This recovered an interrupted VLC install with
+Aurora Store 4.8.4 on iPhone 14 with Nestvane 2.8.6.
+
+If Nestvane closes while that confirmation is open, Android abandons the install session. If Aurora remains stuck,
+use **Downloads → ⋮ → Force clear all**, then return to the app page and tap **Install** again. This clears Aurora's
+download entries, including other pending downloads, but does not remove installed apps. This recovery was tested
+with Aurora Store 4.8.4 and VLC 3.7.2 on iPhone 14 with Nestvane 2.8.5.
 
 ## Files between iOS and Android
 
