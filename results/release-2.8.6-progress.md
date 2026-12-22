@@ -1,6 +1,6 @@
 # 2.8.6 release verification
 
-Status: release candidate tested; publication recorded below when complete. Version 2.8.6 and tag `v2.8.6` contain no digit 4.
+Status: **published** at [v2.8.6](https://github.com/atomsprout/nestvane/releases/tag/v2.8.6). Version 2.8.6 and tag `v2.8.6` contain no digit 4. The public GitHub Release is neither draft nor prerelease; its IPA asset is 1,484,942,400 bytes with SHA-256 `4e2de29739757b2cc8a1c31450b77400b250e89a6862585e5b9f597013ce495b`, matching the exact locally tested package. The remote tag points to verified release commit `fb2b78c`.
 
 This version fixes the Google services toggle when a bundled optional system app has been updated into `/data/app`. On the published 2.8.5 IPA, Aurora Store remained in the Android app drawer after the setting was turned off and Android restarted. In the 2.8.6 signed candidate on the same iPhone 14, the same Aurora 4.8.4 → 4.8.6 update followed by turning the setting off removed Aurora and both microG packages. F-Droid remained installed. The script, inputs, package queries, and screenshots are in [google-services-updated-app-cleanup-2.8.6.md](google-services-updated-app-cleanup-2.8.6.md).
 
