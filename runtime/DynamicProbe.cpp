@@ -1308,8 +1308,9 @@ DynamicReport probeInit(const std::string& directory, const std::string& databas
             storage = runProbe(dataImage, writer, ProbeKind::data);
             if (!storage.passed) return storage;
         }
-        const auto image = loadDynamicELF(files.at(filename).bytes(), files.at(interpreter).bytes(), filename,
+        auto image = loadDynamicELF(files.at(filename).bytes(), files.at(interpreter).bytes(), filename,
                                           interpreter, {"second_stage"}, 0);
+        image.startup->environment.push_back("FONTCONFIG_FILE=/system/etc/fonts/fonts.conf");
         ProbeLinux linux(1, 0, 512 * 1024 * 1024);
         const auto startupTouch = graphics ? touch : nullptr;
         const bool wakeGuestDisplay = startupTouch && files.contains("/system/bin/cmd");
