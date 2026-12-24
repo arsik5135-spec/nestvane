@@ -16,6 +16,7 @@
 | [XcodeGen](https://github.com/yonaskolb/XcodeGen) | 由 [`project.yml`](../../project.yml) 生成 `nestvane.xcodeproj`。 |
 | LLD（`PATH` 里有 `ld.lld`） | 链接 [`fixtures/`](../../fixtures) 下的小型客体测试程序。 |
 | Python 3 | 构建脚本。 |
+| Python 3 的 `fonttools`（版本见 [`tools/requirements-fontconfig.txt`](../../tools/requirements-fontconfig.txt)）和支持 Linux arm64 的 Docker | 准备静态字体并生成 VLC 使用的 Fontconfig 2.13 缓存。 |
 | Android SDK 的构建工具（`aapt2`、`zipalign`、`apksigner`、`d8`） | 构建资源覆盖包和测试应用。 |
 | Android SDK 的模拟器和 `adb` | 参考模拟器。 |
 | 一台 Linux 构建机和 `android-17.0.0_r1` 的 AOSP 源码——**不在仓库里** | 带保留寄存器构建 Android。记录里用的是一台 32 核、运行 Ubuntu 24.04 的云主机。 |
@@ -165,7 +166,8 @@ usage: prepare-ios-native.sh <guest root> [<tree with unpacked APEXes>...]
 2. 构建测试夹具（[`tools/build-fixtures.sh`](../../tools/build-fixtures.sh)）；
 3. 为 iOS 设备翻译客体根目录里的每个 ELF 文件；
 4. 把客体根目录复制到 `generated/native-app/android17-init-root`，App 工程从那里把它作为资源收进去；
-5. 运行 `xcodegen generate --spec project.yml`。
+5. 用 `python3 -m pip install -r tools/requirements-fontconfig.txt` 安装构建依赖，将可变字体转为静态实例，再通过支持 Linux arm64 的 Docker 构建 Fontconfig 2.13 缓存（[`tools/prepare-fontconfig-cache.sh`](../../tools/prepare-fontconfig-cache.sh)）；
+6. 运行 `xcodegen generate --spec project.yml`。
 
 第 3 项的翻译就是 [`tools/build-native-code.py`](../../tools/build-native-code.py)：
 
@@ -188,6 +190,8 @@ usage: build-native-code.py <output directory> <tree>... [--only <substring>]...
 - [`tools/patches/`](../../tools/patches) 里给 gfxstream 的补丁，记录里说按加入的先后顺序应用；
 - 面向 iOS 设备、只带 Metal 后端的 ANGLE 构建所用的 GN 参数 [`tools/angle-iphoneos.gn`](../../tools/angle-iphoneos.gn)；
 - 当时使用的版本和命令，记在 [`results/P2-network.md`](../../results/P2-network.md) 里（中文）。
+
+发版时重新编译 gfxstream，给 CMake 传入 `-DCMAKE_C_FLAGS="-ffile-prefix-map=$HOME=."`、`-DCMAKE_CXX_FLAGS="-ffile-prefix-map=$HOME=."` 和 `-DCMAKE_OBJCXX_FLAGS="-ffile-prefix-map=$HOME=."`。这样编译进日志字符串的源码路径不会泄露本机用户名；`package-ipa.sh` 会在打包前检查。渲染器构建前应按提交顺序应用所有 gfxstream 补丁。
 
 ## 第 8 步：构建 App 并嵌入渲染器
 

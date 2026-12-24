@@ -4114,6 +4114,18 @@ std::optional<uint64_t> ProbeLinux::soundIoctl(Machine& machine, bool nonblockin
             const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
             microphone.wanted = uint64_t(now);
             const uint64_t frames = std::min<uint64_t>(transfer[2], microphoneAvailable());
+            if (std::getenv("NESTVANE_MIC_TRACE")) {
+                const uint64_t previous = microphone.tracedPreviousCaptureMs.exchange(uint64_t(now));
+                const uint64_t gap = previous && uint64_t(now) > previous ? uint64_t(now) - previous : 0;
+                microphone.tracedLongCaptureGaps += gap >= 40;
+                uint64_t longest = microphone.tracedLongestCaptureGapMs.load();
+                while (gap > longest && !microphone.tracedLongestCaptureGapMs.compare_exchange_weak(longest, gap)) {}
+                ++microphone.tracedCaptureCalls;
+                microphone.tracedRequestedFrames += transfer[2];
+                microphone.tracedReturnedFrames += frames;
+                microphone.tracedShortCalls += frames < transfer[2];
+                microphone.tracedShortNonblocking += frames < transfer[2] && nonblocking;
+            }
             if (!frames && transfer[2]) {
                 if (nonblocking) return uint64_t(-11);
                 return std::nullopt;
@@ -5594,6 +5606,11 @@ bool ProbeLinux::fileCall(Machine& machine) {
             }
             break;
         }
+        case 37: // linkat
+            // Guest data stores one path per inode and cannot persist hard links. Return the
+            // filesystem's unsupported-operation error so callers can copy instead of hanging.
+            x[0] = uint64_t(-95); // EOPNOTSUPP
+            break;
         case 38: case 276: // renameat / renameat2
             x[0] = renameFile(machine);
             break;
@@ -6090,6 +6107,7 @@ bool ProbeLinux::fileCall(Machine& machine) {
         }
         case 76: { // splice, which the FUSE daemon reads its device with: there is never a second request.
             if (descriptor == descriptors().end() || !descriptor->second.fuse) return false;
+            if (!descriptor->second.fuse->mounted) { x[0] = uint64_t(-1); break; }
             if (descriptor->second.fuse->unmounted) { x[0] = uint64_t(-19); break; }
             if (descriptor->second.fuse->requests.empty()) return waitForEvents();
             x[0] = invalid;
@@ -6134,6 +6152,43 @@ bool ProbeLinux::fileCall(Machine& machine) {
             x[0] = !x[2] || machine.store64(x[2], position + count) ? count : uint64_t(-14);
             break;
         }
+        case 65: { // readv, used by media scanners for regular files
+            if (descriptor == descriptors().end() || descriptor->second.pathOnly() ||
+                (descriptor->second.flags & 3) == 1) { x[0] = uint64_t(-9); break; }
+            if (x[2] > 64) { x[0] = invalid; break; }
+            auto& fd = descriptor->second;
+            if (fd.node != Node::regular && fd.node != Node::loopDevice && !fd.temporary) return false;
+            auto bytes = fd.contents();
+            if (fd.node == Node::loopDevice) {
+                bytes = loopDevices.at(fd.path).bytes;
+                if (bytes.empty()) { x[0] = uint64_t(-6); break; }
+            }
+            if (fd.temporary) bytes = std::span<const uint8_t>(fd.temporary->storage->pages).first(fd.temporary->storage->size);
+            if (fd.snapshot) bytes = {reinterpret_cast<const uint8_t*>(fd.snapshot->data()), fd.snapshot->size()};
+            uint64_t read = 0;
+            uint64_t result = 0;
+            for (uint64_t i = 0; i < x[2]; ++i) {
+                std::array<uint64_t, 2> iov{};
+                const auto address = x[1] + i * sizeof(iov);
+                if (address < x[1] || !machine.readInto(address, {reinterpret_cast<uint8_t*>(iov.data()), sizeof(iov)})) {
+                    result = uint64_t(-14);
+                    break;
+                }
+                if (iov[1] > uint64_t(INT64_MAX) - read) { result = invalid; break; }
+                if (!iov[1]) continue;
+                const auto offset = *fd.offset;
+                if (offset > INT64_MAX) { result = invalid; break; }
+                if (offset >= bytes.size()) break;
+                const auto size = std::min<uint64_t>(iov[1], bytes.size() - offset);
+                if (!machine.write(iov[0], bytes.subspan(offset, size))) { result = uint64_t(-14); break; }
+                *fd.offset += size;
+                read += size;
+                if (size < iov[1]) break;
+            }
+            if (read && (fd.node == Node::regular || fd.temporary)) fileEvent(fd.path, fileAccessed);
+            x[0] = read ? read : result;
+            break;
+        }
         case 63: case 67: { // read, pread64
             if (descriptor == descriptors().end() || descriptor->second.pathOnly()) { x[0] = uint64_t(-9); break; }
             auto& fd = descriptor->second;
@@ -6142,6 +6197,7 @@ bool ProbeLinux::fileCall(Machine& machine) {
             if (fd.fuse) {
                 auto& requests = fd.fuse->requests;
                 if (x[8] == 67) { x[0] = uint64_t(-29); break; }
+                if (!fd.fuse->mounted) { x[0] = uint64_t(-1); break; }
                 if (fd.fuse->unmounted) { x[0] = uint64_t(-19); break; }
                 if (requests.empty()) {
                     if (!(fd.effectiveFlags() & 0x800)) return waitForEvents();
@@ -7269,7 +7325,10 @@ uint64_t ProbeLinux::writeDescriptor(Machine& machine, const Descriptor& fd, uin
         return size;
     }
     if (fd.node == Node::pressure) return size <= 256 ? size : invalid;  // a trigger: accepted, never fires
-    if (fd.fuse) return size;  // the daemon's answer to the one request it gets
+    if (fd.fuse) {
+        if (!fd.fuse->mounted) return uint64_t(-1);
+        return fd.fuse->unmounted ? uint64_t(-19) : size;  // the daemon's answer to the one request it gets
+    }
     if (fd.node == Node::kernelSetting) {
         if (userId() != 0) return uint64_t(-1);
         if (*fd.offset || !size || size > (isInterfaceSetting(fd.path) ? 128u : 16u)) return invalid;
@@ -10433,28 +10492,44 @@ std::string ProbeLinux::guestCodeFileName(std::string_view path) const {
 
 // The host memory behind each guest process's address space, largest first.
 std::string ProbeLinux::memoryReport(const Machine& machine) const {
+    const auto reportStarted = std::chrono::steady_clock::now();
+    // vm_region_64 over every guest run stalls the main loop. Keep the reserved-address summary
+    // in ordinary snapshots and diagnostics; request per-process resident/dirty counts explicitly.
+    const bool detailed = std::getenv("NESTVANE_MEMORY_REPORT_FULL") || std::getenv("NESTVANE_MEMORY_DETAIL");
     struct Row { uint64_t pid; std::string name; GuestSpace::Usage usage; size_t runs; };
     std::vector<Row> rows;
     GuestSpace::Usage total;
-    for (const auto& [id, process] : processes) {
-        const auto* space = process == current->process.get() ? machine.space.get() : process->space.get();
-        if (!space) continue;
-        rows.push_back({id, process->executable, space->usage(), space->runCount()});
-        total.resident += rows.back().usage.resident;
-        total.dirty += rows.back().usage.dirty;
-        total.swapped += rows.back().usage.swapped;
+    if (detailed) {
+        for (const auto& [id, process] : processes) {
+            const auto* space = process == current->process.get() ? machine.space.get() : process->space.get();
+            if (!space) continue;
+            rows.push_back({id, process->executable, space->usage(), space->runCount()});
+            total.resident += rows.back().usage.resident;
+            total.dirty += rows.back().usage.dirty;
+            total.swapped += rows.back().usage.swapped;
+        }
     }
+    const auto usageFinished = std::chrono::steady_clock::now();
     std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) {
         return a.usage.dirty + a.usage.swapped > b.usage.dirty + b.usage.swapped;
     });
     std::ostringstream out;
     constexpr uint64_t MiB = 1024 * 1024;
-    out << "  guest address spaces: " << rows.size() << ", MiB resident " << total.resident / MiB << ", dirty "
-        << total.dirty / MiB << ", compressed or swapped " << total.swapped / MiB << "\n";
-    for (size_t index = 0; index < rows.size() && index < 16; ++index)
-        out << "    pid " << rows[index].pid << " " << rows[index].name << ": resident " << rows[index].usage.resident / MiB
-            << ", dirty " << rows[index].usage.dirty / MiB << ", swapped " << rows[index].usage.swapped / MiB
-            << " MiB in " << rows[index].runs << " runs\n";
+    if (detailed) {
+        out << "  guest address spaces: " << rows.size() << ", MiB resident " << total.resident / MiB << ", dirty "
+            << total.dirty / MiB << ", compressed or swapped " << total.swapped / MiB << "\n";
+        for (size_t index = 0; index < rows.size() && index < 16; ++index)
+            out << "    pid " << rows[index].pid << " " << rows[index].name << ": resident " << rows[index].usage.resident / MiB
+                << ", dirty " << rows[index].usage.dirty / MiB << ", swapped " << rows[index].usage.swapped / MiB
+                << " MiB in " << rows[index].runs << " runs\n";
+    } else {
+        size_t count = 0;
+        for (const auto& [id, process] : processes) {
+            const auto* space = process == current->process.get() ? machine.space.get() : process->space.get();
+            if (space) ++count;
+        }
+        out << "  guest address spaces: " << count << "; detailed residency on request\n";
+    }
     // The host's address space is what runs out first (every guest process's memory is somewhere in
     // it): how much each process has reserved there, largest first, by the name of its main thread.
     {
@@ -10580,6 +10655,12 @@ std::string ProbeLinux::memoryReport(const Machine& machine) const {
             break;
         }
     }
+    if (std::getenv("NESTVANE_MEMORY_REPORT_TIME"))
+        out << "  memory report time: usage "
+            << std::chrono::duration_cast<std::chrono::milliseconds>(usageFinished - reportStarted).count()
+            << " ms, formatting "
+            << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - usageFinished).count()
+            << " ms\n";
     return out.str();
 }
 
@@ -11420,7 +11501,8 @@ void ProbeLinux::fireAlarms(std::chrono::steady_clock::time_point now,
             }
             for (auto& [tid, thread] : threads) {
                 if (thread.process.get() != process || thread.wait == Wait::exited || thread.wait == Wait::native ||
-                    (thread.signalMask & (1ULL << (signal - 1)))) continue;
+                    (timer.targetTid && tid != timer.targetTid) ||
+                    (!timer.targetTid && (thread.signalMask & (1ULL << (signal - 1))))) continue;
                 if (!thread.pendingSignals.contains(signal)) {
                     SignalWords info{};
                     info[0] = signal;
@@ -14124,6 +14206,10 @@ bool ProbeLinux::syscall(Machine& machine) {
             }
             else if (descriptor->second.node == Node::loopControl || descriptor->second.node == Node::loopDevice)
                 x[0] = loopIoctl(machine, descriptor->second);
+            // Programs probing the device behind a FUSE mount can ask it for unrelated device
+            // controls (VLC asks /dev/fuse for DVD CSS authentication). The FUSE driver rejects
+            // those controls; only FUSE_DEV_IOC_CLONE above is meaningful here.
+            else if (descriptor->second.node == Node::fuse) x[0] = uint64_t(-25);
             // A file's or a directory's requests that this filesystem does not have, as on a Linux filesystem
             // without them: cloning a file's blocks (cp tries FICLONE before it copies) is EOPNOTSUPP, the
             // rest ENOTTY. Programs fall back on both.
@@ -14685,17 +14771,21 @@ bool ProbeLinux::syscall(Machine& machine) {
             using namespace std::chrono;
             auto& process = *current->process;
             if (number == 107) {
-                // A timer that signals the process (SIGEV_SIGNAL, or no sigevent: SIGALRM) or does nothing
-                // (SIGEV_NONE). One for a chosen thread (SIGEV_THREAD_ID, Android's lmkd asks so) is not
-                // done: the caller waits, as it did before there were any.
+                // A timer can signal the process, a chosen thread (SIGEV_THREAD_ID), or nobody.
                 if (x[0] > 11) { x[0] = invalid; break; }
                 Process::PosixTimer timer;
                 if (x[1]) {
-                    std::array<uint32_t, 4> event{};  // sigev_value (8 bytes), sigev_signo, sigev_notify
+                    std::array<uint32_t, 5> event{};  // sigev_value, sigev_signo, sigev_notify, sigev_notify_thread_id
                     if (!machine.readInto(x[1], {reinterpret_cast<uint8_t*>(event.data()), sizeof(event)})) { x[0] = uint64_t(-14); break; }
                     const uint32_t notify = event[3];
-                    if (notify != 0 && notify != 1) return false;
-                    if (notify == 0 && (event[2] == 0 || event[2] > 64)) { x[0] = invalid; break; }
+                    if (notify != 0 && notify != 1 && notify != 4) return false;
+                    if (notify != 1 && (event[2] == 0 || event[2] > 64)) { x[0] = invalid; break; }
+                    if (notify == 4) {
+                        const auto target = threads.find(event[4]);
+                        if (target == threads.end() || target->second.process != current->process ||
+                            target->second.wait == Wait::exited) { x[0] = invalid; break; }
+                        timer.targetTid = event[4];
+                    }
                     timer.signal = notify == 1 ? 0 : event[2];
                     timer.value = uint64_t(event[0]) | uint64_t(event[1]) << 32;
                 }

@@ -408,8 +408,15 @@ DynamicReport runProbe(const Image& image, ProbeLinux& linux, ProbeKind kind, st
         intervalUnattributed = 0;
         intervalSyscalls.fill({});
         intervalSyscallSamples = 0;
+        const auto beforeMemory = steady_clock::now();
         if (nativeExecution) snapshot << native::statistics() << timeReport() << linux.wakeCallersReport() << faultSamples << linux.memoryReport(machine);
+        const auto beforeWorkers = steady_clock::now();
         snapshot << linux.workerReport(machine, linux.processId());
+        if (std::getenv("NESTVANE_SNAPSHOT_TIMING"))
+            snapshot << "  snapshot timing: memory and statistics "
+                     << duration_cast<milliseconds>(beforeWorkers - beforeMemory).count()
+                     << " ms, worker report "
+                     << duration_cast<milliseconds>(steady_clock::now() - beforeWorkers).count() << " ms\n";
         // NESTVANE_INIT_LOG_TAIL=<bytes> keeps more of the guest's log in each snapshot.
         static const size_t androidTailLimit = std::getenv("NESTVANE_INIT_LOG_TAIL")
             ? size_t(std::max(4096, std::atoi(std::getenv("NESTVANE_INIT_LOG_TAIL")))) : 16 * 1024;
@@ -1301,8 +1308,9 @@ DynamicReport probeInit(const std::string& directory, const std::string& databas
             storage = runProbe(dataImage, writer, ProbeKind::data);
             if (!storage.passed) return storage;
         }
-        const auto image = loadDynamicELF(files.at(filename).bytes(), files.at(interpreter).bytes(), filename,
+        auto image = loadDynamicELF(files.at(filename).bytes(), files.at(interpreter).bytes(), filename,
                                           interpreter, {"second_stage"}, 0);
+        image.startup->environment.push_back("FONTCONFIG_FILE=/system/etc/fonts/fonts.conf");
         ProbeLinux linux(1, 0, 512 * 1024 * 1024);
         const auto startupTouch = graphics ? touch : nullptr;
         const bool wakeGuestDisplay = startupTouch && files.contains("/system/bin/cmd");

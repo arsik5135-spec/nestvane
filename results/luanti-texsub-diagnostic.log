@@ -1,0 +1,92 @@
+Launched application with com.atomsprout.nestvane bundle identifier.
+Waiting for the application to terminate…
+nestvane-native(2269,0x1e1996100) malloc: nano zone abandoned due to inability to reserve vm space.
+2026-12-22 07:16:51.209 nestvane-native[2269:695378] reading in 38302 code pages and 20144 pages of the system image
+[native] translations bench.dylib opened in 0.7 ms
+[native] translations bench.dylib: 2 modules
+2026-12-22 07:16:51.589 nestvane-native[2269:695443] making 24706 pages of the code table ahead
+[virtio_gpu_gfxstream_renderer.cpp(962)] Gfxstream Renderer Version: CMake Build
+[vulkan_dispatch.cpp(359)] Cannot add any library for Vulkan loader from the list of 3 items
+[features.cpp(215)] Gfxstream feature RefCountPipe enabled
+[features.cpp(215)] Gfxstream feature VirtioGpuNativeSync disabled
+[features.cpp(215)] Gfxstream feature YuvCache enabled
+[virtio_gpu_gfxstream_renderer.cpp(990)] Gfxstream features:
+[virtio_gpu_gfxstream_renderer.cpp(995)]     AsyncComposeSupport: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     BypassVulkanDeviceFeatureOverrides: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     EglOnEgl: enabled (rendererFlags & STREAM_RENDERER_FLAGS_USE_EGL_BIT || gfxstream::base::getEnvironmentVariable("ANDROID_EGL_ON_EGL") == "1")
+[virtio_gpu_gfxstream_renderer.cpp(995)]     ExternalBlob: disabled (rendererFlags & STREAM_RENDERER_FLAGS_USE_EXTERNAL_BLOB || features.VulkanAllocateHostVisibleAsUdmabuf.enabled())
+[virtio_gpu_gfxstream_renderer.cpp(995)]     GlAsyncSwap: disabled (false)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     GlDirectMem: disabled (false)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     GlDma: disabled (false)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     GlDma2: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     GlPipeChecksum: disabled (false)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     GlProgramBinaryLinkStatus: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     GlesDynamicVersion: enabled (true)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     GrallocSync: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     GuestVulkanMaxApiVersion: (Unset) (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     GuestVulkanOnly: disabled ((rendererFlags & STREAM_RENDERER_FLAGS_USE_VK_BIT) && !(rendererFlags & STREAM_RENDERER_FLAGS_USE_GLES_BIT))
+[virtio_gpu_gfxstream_renderer.cpp(995)]     HasSharedSlotsHostMemoryAllocator: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     HostComposition: enabled (true)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     HwcMultiConfigs: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     Minigbm: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     MinimalLogging: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     NativeTextureDecompression: disabled (false)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     NoDelayCloseColorBuffer: enabled (true)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     RefCountPipe: enabled (Overridden via STREAM_RENDERER_PARAM_RENDERER_FEATURES)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     Surfaceless: enabled (rendererFlags & STREAM_RENDERER_FLAGS_USE_SURFACELESS_BIT)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     SystemBlob: disabled (rendererFlags & STREAM_RENDERER_FLAGS_USE_SYSTEM_BLOB)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VirtioGpuFenceContexts: enabled (true)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VirtioGpuNativeSync: disabled (Overridden via STREAM_RENDERER_PARAM_RENDERER_FEATURES)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VirtioGpuNext: enabled (true)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     Vulkan: disabled (rendererFlags & STREAM_RENDERER_FLAGS_USE_VK_BIT)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanAllocateDeviceMemoryOnly: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanAllocateHostMemory: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanAllocateHostVisibleAsUdmabuf: disabled (gfxstream::base::IsAndroidKernel6_6() && gfxstream::base::HasUdmabufDevice())
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanAllocateUncachedHostVisibleAsCached: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanAstcEmulation: enabled (true)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanBatchedDescriptorSetUpdate: enabled (true)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanCommandBufferCheckpoints: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanDebugUtils: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanDisableCoherentMemoryAndEmulate: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanDisableShaderFloatControls2: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanEnsureCachedCoherentMemoryAvailable: enabled (true)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanEtc2Emulation: enabled (true)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanExternalMemoryMode: (Unset) (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanExternalSync: disabled (rendererFlags & STREAM_RENDERER_FLAGS_VULKAN_EXTERNAL_SYNC)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanIgnoredHandles: enabled (true)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanMaxSafeHeapSize: (Unset) (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanNativeSwapchain: disabled (rendererFlags & STREAM_RENDERER_FLAGS_VULKAN_NATIVE_SWAPCHAIN_BIT)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanNullOptionalStrings: enabled (true)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanProtectedMemoryEmulation: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanQueueSubmitWithCommands: enabled (true)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanRobustness: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanShaderFloat16Int8: enabled (true)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanSnapshots: disabled (gfxstream::base::getEnvironmentVariable("ANDROID_GFXSTREAM_CAPTURE_VK_SNAPSHOT") == "1")
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanUseDedicatedAhbMemoryType: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanValidation: (Unset) (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanValidationExcludeFilter: (Unset) (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanValidationIncludeFilter: (Unset) (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     VulkanVirtualQueue: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     Yuv420888ToNv21: disabled (Default reason)
+[virtio_gpu_gfxstream_renderer.cpp(995)]     YuvCache: enabled (Overridden via STREAM_RENDERER_PARAM_RENDERER_FEATURES)
+[shared_library.cpp(43)] SharedLibrary::open for [/private/var/containers/Bundle/Application/598AF79A-4505-4036-A34D-0425E184A32A/Nestvane.app/lib64/vulkan/libvulkan.dylib]
+[shared_library.cpp(43)] SharedLibrary::open for [/private/var/containers/Bundle/Application/598AF79A-4505-4036-A34D-0425E184A32A/Nestvane.app/lib64/vulkan/libvulkan.dylib]
+[shared_library.cpp(43)] SharedLibrary::open for [libvulkan.dylib]
+[egl_os_api_egl.cpp(735)] queryConfigs: Host EGL config 0x127b27350 was not added
+[egl_os_api_egl.cpp(735)] queryConfigs: Host EGL config 0x127b27760 was not added
+[egl_os_api_egl.cpp(735)] queryConfigs: Host EGL config 0x127b275c0 was not added
+[egl_os_api_egl.cpp(735)] queryConfigs: Host EGL config 0x127b27420 was not added
+[egl_os_api_egl.cpp(735)] queryConfigs: Host EGL config 0x127b279d0 was not added
+[egl_os_api_egl.cpp(735)] queryConfigs: Host EGL config 0x127b27aa0 was not added
+[egl_os_api_egl.cpp(735)] queryConfigs: Host EGL config 0x127b27830 was not added
+[egl_os_api_egl.cpp(735)] queryConfigs: Host EGL config 0x127b27900 was not added
+[egl_os_api_egl.cpp(735)] queryConfigs: Host EGL config 0x127b27690 was not added
+[texture_draw.cpp(282)] TextureDraw::TextureDraw: GL error=0x500
+
+[frame_buffer.cpp(1546)] Graphics Adapter Vendor Google (Google Inc. (Apple))
+[frame_buffer.cpp(1547)] Graphics Adapter Android Emulator OpenGL ES Translator (ANGLE (Apple, ANGLE Metal Renderer: Apple A15 GPU, Version 17.3.1 (Build 21D61)))
+[frame_buffer.cpp(1548)] Graphics API Version OpenGL ES 3.0 (OpenGL ES 3.0 (ANGLE 2.1.29545 git hash: 64a0b11458e2))
+[frame_buffer.cpp(1549)] Graphics API Extensions GL_OES_EGL_sync GL_OES_EGL_image GL_OES_EGL_image_external GL_OES_depth24 GL_OES_depth32 GL_OES_element_index_uint GL_OES_texture_float GL_OES_texture_float_linear GL_OES_compressed_paletted_texture GL_OES_compressed_ETC1_RGB8_texture GL_OES_depth_texture GL_OES_texture_half_float GL_OES_texture_half_float_linear GL_OES_packed_depth_stencil GL_OES_standard_derivatives GL_OES_texture_npot GL_OES_rgb8_rgba8 GL_EXT_color_buffer_float GL_EXT_color_buffer_half_float GL_EXT_texture_format_BGRA8888 GL_APPLE_texture_format_BGRA8888 GL_EXT_draw_buffers_indexed 
+[frame_buffer.cpp(1550)] Graphics Device Extensions N/A
+[virtio_gpu_gfxstream_renderer.cpp(1032)] Gfxstream initialized successfully!
+App terminated due to signal 9.

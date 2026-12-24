@@ -23,6 +23,8 @@ FRAMEWORK_APPS = (
     "com.android.externalstorage",
     "com.android.inputdevices",
     "com.android.inputmethod.latin",
+    # Android's ACTION_CHOOSER share sheet is an exported activity in this factory APK.
+    "com.android.intentresolver",
     "com.android.keychain",
     "com.android.launcher3",
     "com.android.location.fused",
@@ -559,6 +561,10 @@ def copy_prebuilt_code(adb, remote, guest):
     for path in sorted(listing.splitlines()):
         match = re.fullmatch(r"(/[A-Za-z0-9_.+/-]+)/oat/arm64/([A-Za-z0-9_.+@-]+)\.(odex|vdex|art)", path)
         if not match:
+            continue
+        # The reference IntentResolver oat aborts in the translated guest while opening the
+        # chooser. Its APK includes classes.dex, which ART can execute without that oat file.
+        if match[1] == "/system/priv-app/IntentResolver":
             continue
         owner = guest / match[1].lstrip("/")
         # Code of an APEX JAR is under /system/framework, named after the JAR's path.

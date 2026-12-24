@@ -1978,6 +1978,14 @@ int main() {
         assert(call(231) == 0);
         assert(call(448, {uint64_t(-1), 0}) == uint64_t(-9));  // process_mrelease without a process
         assert(call(424, {0, 9, 0, 0}) == uint64_t(-38));      // pidfd_send_signal: not here
+        // Android's lmkd uses SIGEV_THREAD_ID; an unsupported notification used to suspend it.
+        std::array<uint32_t, 5> event{0, 0, 35, 4, uint32_t(call(178))};
+        assert(machine.write(base + 0x400, {reinterpret_cast<const uint8_t*>(event.data()), sizeof(event)}));
+        assert(call(107, {1, base + 0x400, base + 0x500}) == 0);
+        assert(call(111, {0}) == 0);
+        event[4] = UINT32_MAX;
+        assert(machine.write(base + 0x400, {reinterpret_cast<const uint8_t*>(event.data()), sizeof(event)}));
+        assert(call(107, {1, base + 0x400, base + 0x500}) == uint64_t(-22));
         std::puts("lmkd's system calls: ok");
     }
     {
@@ -7898,7 +7906,13 @@ int main() {
                 assert(invoke(guest, 56, {atCwd, firstPath, 0}) == uint64_t(-2));
                 guest.rescanShared();
                 auto file = invoke(guest, 56, {atCwd, firstPath, 0});
-                assert(file < 256 && invoke(guest, 63, {file, payload, 8}) == 4 && invoke(guest, 57, {file}) == 0);
+                assert(file < 256);
+                assert(machine.store64(payload + 0x40, payload) && machine.store64(payload + 0x48, 2));
+                assert(machine.store64(payload + 0x50, payload + 2) && machine.store64(payload + 0x58, 2));
+                assert(invoke(guest, 65, {file, payload + 0x40, 2}) == 4);
+                std::array<uint8_t, 4> readBack{};
+                assert(machine.readInto(payload, readBack) && std::string(readBack.begin(), readBack.end()) == "live");
+                assert(invoke(guest, 57, {file}) == 0);
                 file = invoke(guest, 56, {atCwd, secondPath, 0});
                 assert(file < 256 && invoke(guest, 63, {file, payload, 8}) == 1 && invoke(guest, 57, {file}) == 0);
                 fs::remove(hostRoot / "Notes/live.txt");
@@ -7909,6 +7923,19 @@ int main() {
                 put(firstPath, "/data/media/0/Live");
                 assert(invoke(guest, 56, {atCwd, firstPath, 0x10000}) == uint64_t(-2));
             }
+        }
+
+        {
+            // VLC probes /dev/fuse for DVD controls while scanning shared storage. Unknown FUSE
+            // ioctls must fail as they do on Linux, so the scanner can try another access module.
+            ProbeLinux guest(1, 0);
+            put(firstPath, "/dev/fuse");
+            const auto fuse = invoke(guest, 56, {atCwd, firstPath, 2});
+            assert(fuse < 256);
+            assert(invoke(guest, 29, {fuse, 0x5390, base + 0x400}) == uint64_t(-25));
+            assert(invoke(guest, 63, {fuse, base + 0x400, 64}) == uint64_t(-1));
+            assert(invoke(guest, 64, {fuse, base + 0x400, 64}) == uint64_t(-1));
+            assert(invoke(guest, 57, {fuse}) == 0);
         }
 
         {

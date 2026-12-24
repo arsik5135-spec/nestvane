@@ -49,6 +49,11 @@ extern "C" int proc_regionfilename(int pid, uint64_t address, void* buffer, uint
 // Where the output of Android's sound stands, in words, for the rate report (NESTVANE_DISPLAY_RATE).
 static NSString* GuestAudioOutputState = @"not started";
 static NSString* GuestMicrophoneState = @"idle";
+// Diagnostic only: compare the iOS input tap with its converted samples when investigating gaps.
+static std::atomic<uint64_t> MicrophoneTapFrames{0}, MicrophoneTapZeros{0};
+static std::atomic<uint64_t> MicrophoneConvertedFrames{0}, MicrophoneConvertedZeros{0};
+static std::atomic<uint64_t> MicrophoneTapPreviousUs{0}, MicrophoneTapLongGaps{0}, MicrophoneTapLongestGapUs{0};
+static std::atomic<uint64_t> MicrophoneTapCalls{0}, MicrophoneTapLargestBuffer{0};
 
 static UIImage* ImageOfSurface(IOSurfaceRef surface) {
     if (!surface || IOSurfaceLock(surface, kIOSurfaceLockReadOnly, nullptr) != 0) return nil;
@@ -346,6 +351,18 @@ std::jthread StartDisplayReader(const nestvane::GfxstreamSession& renderer, Disp
                     if (givenNow || microphone.wanted.load())
                         [rates appendFormat:@"microphone %@: %.0f bytes a second to Android, peak %u\n", GuestMicrophoneState,
                             double(givenNow - std::exchange(givenBefore, givenNow)) / seconds, microphone.peak.exchange(0)];
+                    if (std::getenv("NESTVANE_MIC_TRACE"))
+                        [rates appendFormat:@"microphone tap %llu calls, %llu frames, largest %llu, %llu exact zeros, %llu gaps >=40ms, longest %llu us; converted %llu frames, %llu exact zeros; kernel read %llu frames, %llu exact zeros; capture %llu calls, %llu requested, %llu returned, %llu short (%llu nonblocking), %llu gaps >=40ms, longest %llu ms\n",
+                            MicrophoneTapCalls.exchange(0),
+                            MicrophoneTapFrames.exchange(0), MicrophoneTapLargestBuffer.exchange(0),
+                            MicrophoneTapZeros.exchange(0),
+                            MicrophoneTapLongGaps.exchange(0), MicrophoneTapLongestGapUs.exchange(0),
+                            MicrophoneConvertedFrames.exchange(0), MicrophoneConvertedZeros.exchange(0),
+                            microphone.tracedReadFrames.exchange(0), microphone.tracedReadZeros.exchange(0),
+                            microphone.tracedCaptureCalls.exchange(0), microphone.tracedRequestedFrames.exchange(0),
+                            microphone.tracedReturnedFrames.exchange(0), microphone.tracedShortCalls.exchange(0),
+                            microphone.tracedShortNonblocking.exchange(0), microphone.tracedLongCaptureGaps.exchange(0),
+                            microphone.tracedLongestCaptureGapMs.exchange(0)];
                 }
                 soundBefore = soundNow;
                 playedBefore = playedNow;
@@ -776,10 +793,169 @@ static OSStatus RenderGuestAudio(void*, AudioUnitRenderActionFlags*, const Audio
 // Whether the microphone is recording for Android: the audio session is then one that plays and records.
 static bool GuestMicrophoneRecording = false;
 
+struct RemoteMicrophoneInput {
+    AudioUnit unit = nullptr;
+    std::vector<uint8_t> bytes;
+    uint32_t frameBytes = 0;
+    uint32_t channels = 0;
+    std::atomic<uint64_t> lastCallbackMs{0};
+    uint64_t startedMs = 0;
+};
+
+static OSStatus RenderMicrophoneClock(void*, AudioUnitRenderActionFlags*, const AudioTimeStamp*,
+                                     UInt32, UInt32, AudioBufferList* output) {
+    for (UInt32 index = 0; index < output->mNumberBuffers; ++index)
+        std::memset(output->mBuffers[index].mData, 0, output->mBuffers[index].mDataByteSize);
+    return noErr;
+}
+
+static OSStatus CaptureGuestMicrophone(void* reference, AudioUnitRenderActionFlags* flags,
+                                      const AudioTimeStamp* time, UInt32, UInt32 frames, AudioBufferList*) {
+    auto& input = *static_cast<RemoteMicrophoneInput*>(reference);
+    const size_t count = size_t(frames) * input.frameBytes;
+    if (count > input.bytes.size()) return kAudio_ParamError;
+    AudioBufferList list{};
+    list.mNumberBuffers = 1;
+    list.mBuffers[0].mNumberChannels = input.channels;
+    list.mBuffers[0].mDataByteSize = UInt32(count);
+    list.mBuffers[0].mData = input.bytes.data();
+    const OSStatus result = AudioUnitRender(input.unit, flags, time, 1, frames, &list);
+    if (result != noErr) return result;
+    input.lastCallbackMs = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
+    auto& microphone = nestvane::GuestMicrophone::host();
+    microphone.write(input.bytes.data(), count);
+    if (std::getenv("NESTVANE_MIC_TRACE")) {
+        const uint64_t nowUs = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+        const uint64_t previous = MicrophoneTapPreviousUs.exchange(nowUs);
+        const uint64_t gap = previous && nowUs > previous ? nowUs - previous : 0;
+        MicrophoneTapLongGaps += gap >= 40000;
+        uint64_t longest = MicrophoneTapLongestGapUs.load();
+        while (gap > longest && !MicrophoneTapLongestGapUs.compare_exchange_weak(longest, gap)) {}
+        ++MicrophoneTapCalls;
+        MicrophoneTapFrames += frames;
+        uint64_t largest = MicrophoneTapLargestBuffer.load();
+        while (frames > largest && !MicrophoneTapLargestBuffer.compare_exchange_weak(largest, frames)) {}
+        if (microphone.bits.load() == 16) {
+            const auto* samples = reinterpret_cast<const int16_t*>(input.bytes.data());
+            uint64_t zeros = 0;
+            for (size_t i = 0; i < count / sizeof(int16_t); ++i) zeros += samples[i] == 0;
+            MicrophoneTapZeros += zeros;
+        }
+    }
+    return noErr;
+}
+
+static void FollowGuestMicrophoneRemoteIO() {
+    static RemoteMicrophoneInput input;
+    static uint64_t recording = 0;
+    static bool asking = false, refused = false;
+    auto& microphone = nestvane::GuestMicrophone::host();
+    const uint64_t now = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
+    const uint64_t last = microphone.wanted.load(), generation = microphone.generation.load();
+    const bool wanted = last && now - last < 3000 && microphone.rate.load();
+    const uint64_t lastCallback = input.lastCallbackMs.load();
+    const bool stalled = input.unit && wanted && now > input.startedMs + 1000 &&
+                         now > lastCallback + 500;
+    if (input.unit && (!wanted || generation != recording || stalled)) {
+        AudioOutputUnitStop(input.unit);
+        AudioUnitUninitialize(input.unit);
+        AudioComponentInstanceDispose(input.unit);
+        input.unit = nullptr;
+        microphone.producer = false;
+        GuestMicrophoneRecording = false;
+        GuestMicrophoneState = @"idle";
+        [AVAudioSession.sharedInstance setCategory:AVAudioSessionCategoryPlayback error:nil];
+    }
+    if (!wanted || input.unit || asking || refused) return;
+    const AVAudioApplicationRecordPermission permission = AVAudioApplication.sharedInstance.recordPermission;
+    if (permission == AVAudioApplicationRecordPermissionUndetermined) {
+        asking = true;
+        GuestMicrophoneState = @"asking";
+        [AVAudioApplication requestRecordPermissionWithCompletionHandler:^(BOOL granted) {
+            dispatch_async(dispatch_get_main_queue(), ^{ asking = false; refused = !granted; });
+        }];
+        return;
+    }
+    if (permission != AVAudioApplicationRecordPermissionGranted) {
+        refused = true;
+        GuestMicrophoneState = @"not allowed";
+        return;
+    }
+    static CFAbsoluteTime retry = 0;
+    if (CFAbsoluteTimeGetCurrent() < retry) return;
+    retry = CFAbsoluteTimeGetCurrent() + 2;
+    NSError* error = nil;
+    if (![AVAudioSession.sharedInstance setCategory:AVAudioSessionCategoryPlayAndRecord
+                                        withOptions:AVAudioSessionCategoryOptionDefaultToSpeaker | AVAudioSessionCategoryOptionAllowBluetooth
+                                              error:&error]) {
+        GuestMicrophoneState = [NSString stringWithFormat:@"audio session: %@", error.localizedDescription];
+        return;
+    }
+    [AVAudioSession.sharedInstance setPreferredIOBufferDuration:0.005 error:nil];
+    if (![AVAudioSession.sharedInstance setActive:YES error:&error]) {
+        GuestMicrophoneState = [NSString stringWithFormat:@"audio session: %@", error.localizedDescription];
+        return;
+    }
+    AudioComponentDescription description{};
+    description.componentType = kAudioUnitType_Output;
+    description.componentSubType = kAudioUnitSubType_RemoteIO;
+    description.componentManufacturer = kAudioUnitManufacturer_Apple;
+    AudioComponent component = AudioComponentFindNext(nullptr, &description);
+    AudioUnit made = nullptr;
+    OSStatus status = component ? AudioComponentInstanceNew(component, &made) : kAudio_ParamError;
+    const UInt32 enabled = 1;
+    if (status == noErr) status = AudioUnitSetProperty(made, kAudioOutputUnitProperty_EnableIO,
+        kAudioUnitScope_Input, 1, &enabled, sizeof(enabled));
+    const uint32_t bits = microphone.bits.load(), channels = microphone.channels.load();
+    AudioStreamBasicDescription format{};
+    format.mSampleRate = microphone.rate.load();
+    format.mFormatID = kAudioFormatLinearPCM;
+    format.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked;
+    format.mBytesPerPacket = format.mBytesPerFrame = channels * bits / 8;
+    format.mFramesPerPacket = 1;
+    format.mChannelsPerFrame = channels;
+    format.mBitsPerChannel = bits;
+    if (status == noErr) status = AudioUnitSetProperty(made, kAudioUnitProperty_StreamFormat,
+        kAudioUnitScope_Output, 1, &format, sizeof(format));
+    input.unit = made;
+    input.frameBytes = format.mBytesPerFrame;
+    input.channels = channels;
+    input.bytes.resize(256 * 1024);
+    input.startedMs = now;
+    input.lastCallbackMs = now;
+    AURenderCallbackStruct callback{CaptureGuestMicrophone, &input};
+    if (status == noErr) status = AudioUnitSetProperty(made, kAudioOutputUnitProperty_SetInputCallback,
+        kAudioUnitScope_Global, 1, &callback, sizeof(callback));
+    AURenderCallbackStruct outputCallback{RenderMicrophoneClock, nullptr};
+    if (status == noErr) status = AudioUnitSetProperty(made, kAudioUnitProperty_SetRenderCallback,
+        kAudioUnitScope_Input, 0, &outputCallback, sizeof(outputCallback));
+    if (status == noErr) status = AudioUnitInitialize(made);
+    if (status == noErr) status = AudioOutputUnitStart(made);
+    if (status != noErr) {
+        GuestMicrophoneState = [NSString stringWithFormat:@"remote I/O: %d", int(status)];
+        if (made) AudioComponentInstanceDispose(made);
+        input.unit = nullptr;
+        [AVAudioSession.sharedInstance setCategory:AVAudioSessionCategoryPlayback error:nil];
+        return;
+    }
+    recording = generation;
+    GuestMicrophoneRecording = true;
+    microphone.producer = true;
+    GuestMicrophoneState = [NSString stringWithFormat:@"remote I/O recording %u Hz, %u channels, %u bits, I/O %.1f ms",
+                            microphone.rate.load(), channels, bits, AVAudioSession.sharedInstance.IOBufferDuration * 1000];
+}
+
 // Follows the guest's recording: the phone's microphone is opened when Android reads from its capture
 // device, in the format it set, and closed three seconds after it last did. iOS asks the person for the
 // microphone the first time; until they allow it, and if they do not, Android records silence.
 static void FollowGuestMicrophone() {
+    if (!std::getenv("NESTVANE_MIC_ENGINE")) {
+        FollowGuestMicrophoneRemoteIO();
+        return;
+    }
     static AVAudioEngine* engine = nil;
     static uint64_t recording = 0;
     static bool asking = false, refused = false;
@@ -825,8 +1001,12 @@ static void FollowGuestMicrophone() {
     NSError* error = nil;
     if (![AVAudioSession.sharedInstance setCategory:AVAudioSessionCategoryPlayAndRecord
                                         withOptions:AVAudioSessionCategoryOptionDefaultToSpeaker | AVAudioSessionCategoryOptionAllowBluetooth
-                                              error:&error] ||
-        ![AVAudioSession.sharedInstance setActive:YES error:&error]) {
+                                              error:&error]) {
+        GuestMicrophoneState = [NSString stringWithFormat:@"audio session: %@", error.localizedDescription];
+        return;
+    }
+    [AVAudioSession.sharedInstance setPreferredIOBufferDuration:0.005 error:nil];
+    if (![AVAudioSession.sharedInstance setActive:YES error:&error]) {
         GuestMicrophoneState = [NSString stringWithFormat:@"audio session: %@", error.localizedDescription];
         return;
     }
@@ -846,7 +1026,25 @@ static void FollowGuestMicrophone() {
     // AVAudioEngine reports a format it cannot tap by raising an exception, which must not end the app
     // and Android with it: without the microphone Android goes on recording silence.
     @try {
-    [made.inputNode installTapOnBus:0 bufferSize:1024 format:heard block:^(AVAudioPCMBuffer* buffer, AVAudioTime*) {
+    [made.inputNode installTapOnBus:0 bufferSize:256 format:heard block:^(AVAudioPCMBuffer* buffer, AVAudioTime*) {
+        static const bool trace = std::getenv("NESTVANE_MIC_TRACE") != nullptr;
+        if (trace && buffer.floatChannelData) {
+            const uint64_t nowUs = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+            const uint64_t previous = MicrophoneTapPreviousUs.exchange(nowUs);
+            const uint64_t gap = previous && nowUs > previous ? nowUs - previous : 0;
+            MicrophoneTapLongGaps += gap >= 40000;
+            ++MicrophoneTapCalls;
+            uint64_t largest = MicrophoneTapLargestBuffer.load();
+            while (buffer.frameLength > largest && !MicrophoneTapLargestBuffer.compare_exchange_weak(largest, buffer.frameLength)) {}
+            uint64_t longest = MicrophoneTapLongestGapUs.load();
+            while (gap > longest && !MicrophoneTapLongestGapUs.compare_exchange_weak(longest, gap)) {}
+            uint64_t zeros = 0;
+            const float* input = buffer.floatChannelData[0];
+            for (AVAudioFrameCount i = 0; i < buffer.frameLength; ++i) zeros += input[i] == 0;
+            MicrophoneTapFrames += buffer.frameLength;
+            MicrophoneTapZeros += zeros;
+        }
         const AVAudioFrameCount room = AVAudioFrameCount(buffer.frameLength * asked.sampleRate / heard.sampleRate) + 64;
         AVAudioPCMBuffer* out = [[AVAudioPCMBuffer alloc] initWithPCMFormat:asked frameCapacity:room];
         __block BOOL given = NO;
@@ -856,6 +1054,14 @@ static void FollowGuestMicrophone() {
             given = YES;
             return buffer;
         }];
+        if (trace && bits == 16 && out.frameLength) {
+            uint64_t zeros = 0;
+            const auto* samples = static_cast<const int16_t*>(out.audioBufferList->mBuffers[0].mData);
+            const size_t count = size_t(out.frameLength) * asked.channelCount;
+            for (size_t i = 0; i < count; ++i) zeros += samples[i] == 0;
+            MicrophoneConvertedFrames += count;
+            MicrophoneConvertedZeros += zeros;
+        }
         if (out.frameLength)
             nestvane::GuestMicrophone::host().write(static_cast<const uint8_t*>(out.audioBufferList->mBuffers[0].mData),
                                                     size_t(out.frameLength) * asked.streamDescription->mBytesPerFrame);
@@ -876,8 +1082,9 @@ static void FollowGuestMicrophone() {
     recording = generation;
     GuestMicrophoneRecording = true;
     microphone.producer = true;
-    GuestMicrophoneState = [NSString stringWithFormat:@"recording %u Hz, %u channels, %u bits from %.0f Hz, %u channels",
-                            microphone.rate.load(), microphone.channels.load(), bits, heard.sampleRate, heard.channelCount];
+    GuestMicrophoneState = [NSString stringWithFormat:@"recording %u Hz, %u channels, %u bits from %.0f Hz, %u channels, I/O %.1f ms",
+                            microphone.rate.load(), microphone.channels.load(), bits, heard.sampleRate, heard.channelCount,
+                            AVAudioSession.sharedInstance.IOBufferDuration * 1000];
 }
 
 // Follows the guest's playing: started when the guest plays, in the format it set, and again when that changes.

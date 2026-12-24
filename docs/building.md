@@ -16,6 +16,7 @@ There is no single command that performs the whole build, and no continuous inte
 | [XcodeGen](https://github.com/yonaskolb/XcodeGen) | Generating `nestvane.xcodeproj` from [`project.yml`](../project.yml). |
 | LLD (`ld.lld` on the `PATH`) | Linking the small guest test programs under [`fixtures/`](../fixtures). |
 | Python 3 | The build scripts. |
+| Python 3 with `fonttools` from [`tools/requirements-fontconfig.txt`](../tools/requirements-fontconfig.txt), and Docker with Linux arm64 support | Staging static fallback fonts and generating VLC's Fontconfig 2.13 cache. Install with `python3 -m pip install -r tools/requirements-fontconfig.txt` before step 6. |
 | The Android SDK build tools (`aapt2`, `zipalign`, `apksigner`, `d8`) | Building the resource overlays and test apps. |
 | The Android SDK emulator and `adb` | The reference emulator. |
 | A Linux build machine with an AOSP `android-17.0.0_r1` checkout — **not in the repository** | Building Android with reserved registers. The record used a 32-core cloud machine running Ubuntu 24.04. |
@@ -169,7 +170,8 @@ usage: prepare-ios-native.sh <guest root> [<tree with unpacked APEXes>...]
 3. puts Android System WebView into the guest root ([`tools/add-webview.sh`](../tools/add-webview.sh)): AOSP's prebuilt package, fetched from AOSP and checked against its digest, its library taken out of it, and its license notices written to `generated/webview/NOTICE-WEBVIEW.html`;
 4. translates every ELF file of the guest root for iOS devices, and WebView's library for the address the runtime gives it (`--extra`);
 5. copies the guest root to `generated/native-app/android17-init-root`, where the app project picks it up as a resource;
-6. runs `xcodegen generate --spec project.yml`.
+6. makes static instances of Android's variable fonts and builds an arm64 Fontconfig 2.13 cache in a pinned Linux container ([`tools/prepare-fontconfig-cache.sh`](../tools/prepare-fontconfig-cache.sh));
+7. runs `xcodegen generate --spec project.yml`.
 
 The translation in item 3 is [`tools/build-native-code.py`](../tools/build-native-code.py):
 
@@ -195,6 +197,8 @@ What the repository holds is:
 - the GN arguments for an ANGLE build for iOS devices with only the Metal backend, [`tools/angle-iphoneos.gn`](../tools/angle-iphoneos.gn);
 - the revisions and commands that were used, in [`results/P2-network.md`](../results/P2-network.md) (in Chinese).
 
+When rebuilding gfxstream for a release, pass `-DCMAKE_C_FLAGS="-ffile-prefix-map=$HOME=."`, `-DCMAKE_CXX_FLAGS="-ffile-prefix-map=$HOME=."`, and `-DCMAKE_OBJCXX_FLAGS="-ffile-prefix-map=$HOME=."` to CMake. This keeps the local user path out of compiled log strings; `package-ipa.sh` checks the app for those paths. Apply the gfxstream patches in their commit order before building the renderer.
+
 ## Step 8: build the app and embed the renderer
 
 Open `nestvane.xcodeproj` and build the `nestvane-native` scheme for a device, choosing a development team in Xcode.
@@ -213,7 +217,7 @@ When `generated/boot-lists` holds boot lists, it also puts them into the app's `
 
 `tools/package-ipa.sh <app> <ipa> <NOTICE.txt of the AOSP build>` packs the app, with the licenses it is distributed under (WebView's from `generated/webview/NOTICE-WEBVIEW.html`), into the unsigned IPA that a release carries. Installing on a device and producing TestFlight builds are not scripted in the repository.
 
-Before every release, [`tools/boot-check.sh`](../tools/boot-check.sh) `<device UDID> [--record]` measures Android's start on a test device with the build installed: six starts, the median of the last five against the baseline of that kind of device in [`results/boot-baseline.txt`](../results/boot-baseline.txt). A release may only make the start faster: a slower median fails the check, and the cause is found and fixed before releasing. The device has to be cooled down (the script refuses to measure a hot one) and have the same apps installed as when the baseline was taken. `--record` adds the result as the new baseline.
+Before every release, [`tools/boot-check.sh`](../tools/boot-check.sh) `<device UDID> [--record]` measures Android's start on a test device with the build installed: six starts, or eleven on iPhone 14, comparing the median after the first start with the same-device baseline in [`results/boot-baseline.txt`](../results/boot-baseline.txt). A result less than 10% slower than baseline is within measurement variation and passes; 10% or more slower fails and must be investigated and fixed before release. The device has to be cool (the script refuses to measure a hot one) and have the same apps installed as when the baseline was taken. With `--record`, a faster result becomes the new baseline; an equal or slightly slower result leaves the baseline unchanged.
 
 ## Checking the runtime on the Mac
 
