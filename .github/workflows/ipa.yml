@@ -13,8 +13,10 @@ on:
 
 jobs:
   ipa:
-    # Xcode 27: the runtime uses std::stop_token, which older libc++ has not.
-    runs-on: xcode-27
+    # macos-26: the runtime uses std::stop_token, which older libc++ has not; its Xcode 26 has it.
+    # The xcode-27 label stopped being issued by GitHub in late December 2026 (three runs in a row
+    # timed out waiting for it), so the standard macOS 26 image is used instead.
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
