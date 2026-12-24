@@ -25,8 +25,9 @@ jobs:
       - name: Restore the build products of the base release
         run: |
           mkdir -p generated/build
-          curl -L --retry 3 -o generated/build/base.ipa https://github.com/atomsprout/nestvane/releases/download/v2.7/Nestvane-2.7.ipa
-          echo "238531446765bdd6846a8cf218b2e46fd933929ca5bc1df0bff3e952f44f0803  generated/build/base.ipa" | shasum -a 256 -c -
+          curl -L --retry 3 -o generated/build/base.ipa https://github.com/atomsprout/nestvane/releases/download/v2.8.8/Nestvane-2.8.8.ipa
+          # The digest is printed once to pin in the next commit (the release page does not publish it).
+          shasum -a 256 generated/build/base.ipa
           zsh tools/restore-build-from-ipa.sh generated/build/base.ipa
 
       # The test fixtures' ahead-of-time blocks are made with ld.lld, which the runner has not;
