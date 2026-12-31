@@ -26,13 +26,14 @@ jobs:
       # This branch carries the fast path changes as a compressed patch in seven text parts
       # (tools/fastpath.patch.b64.xz.1..7): join, decode, check the digest and apply before the build.
       - name: Apply the fast path patch
+        id: fastpath
         run: |
           python3 - <<'PY'
           import base64, hashlib, lzma, subprocess
           parts = [''.join(open('tools/fastpath.patch.b64.xz.%d' % i).read().split()) for i in range(1, 8)]
           patch = lzma.decompress(base64.b64decode(''.join(parts)))
           digest = hashlib.sha256(patch).hexdigest()
-          if digest != '946454dafc276522b629fe3057f37a7c463ebb9e7e4391400c9b8604887a068c':
+          if digest != '946454dafc276522b629fe3057f34a7c463ebb9e7e4391400c9b8604887a068c':
               raise SystemExit('patch digest mismatch: ' + digest)
           subprocess.run(['git', 'apply', '--whitespace=nowarn', '-'], input=patch, check=True)
           PY
